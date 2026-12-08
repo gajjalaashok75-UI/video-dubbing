@@ -120,6 +120,19 @@ export interface JobStatus {
   reference_audio?: string;
   dub_audio?: string;
   error?: string;
+  /** What the render was made with, so the studio can tell when a setting has
+      moved since and the picture no longer matches it. */
+  render?: RenderSettings;
+}
+
+export interface RenderSettings {
+  /** A music bed was mixed in. */
+  music: boolean;
+  music_gain?: number | null;
+  /** The original soundtrack was separated and kept under the dub. */
+  background: boolean;
+  /** In and out points the clip was cut to, if it was. */
+  trim?: [number | null, number | null] | null;
 }
 
 export interface Health {
@@ -325,6 +338,8 @@ export function fitOf(p: Phrase): Fit {
 export interface PhraseTimeline {
   video_duration: number;
   video_stale: boolean;
+  /** How many edits can still be undone. The server keeps twenty. */
+  can_undo?: number;
   target_language: string;
   segments: Phrase[];
   /** The voice registry: one entry per detected speaker. */
@@ -713,6 +728,10 @@ export const renameSpeaker = (id: string, label: string, alias: string) =>
 export const artifactUrl = (id: string, name: string) =>
   `/jobs/${encodeURIComponent(id)}/artifact/${encodeURIComponent(name)}`;
 
+/** The clip the project was imported from, for watching it after a reopen. */
+export const sourceUrl = (id: string) =>
+  `/jobs/${encodeURIComponent(id)}/source`;
+
 /** The clip one speaker's voice was cloned from, for the A1 lane. */
 export const speakerAudioUrl = (id: string, label: string) =>
   `/jobs/${encodeURIComponent(id)}/speakers/${encodeURIComponent(label)}/audio`;
@@ -905,3 +924,32 @@ export const formatDate = (iso?: string) => {
         day: "numeric", month: "short", year: "numeric",
       });
 };
+
+/* --- what a job left on disk ---------------------------------------------- */
+
+export interface JobArtifact {
+  key: string;
+  label: string;
+  group: "Deliverables" | "Audio" | "Stems" | "Voice" | "Text" | "Source";
+  kind: "video" | "audio" | "text";
+  /** Plays or opens it. */
+  url: string;
+  /** Saves it, which needs the server to set a filename. */
+  download_url: string;
+  /** Null for text, which is generated on request rather than stored. */
+  bytes: number | null;
+  seconds: number | null;
+  stage: string;
+  note?: string | null;
+}
+
+export interface JobArtifacts {
+  job_id: string;
+  kind?: JobKind;
+  artifacts: JobArtifact[];
+  total_bytes: number;
+  groups: JobArtifact["group"][];
+}
+
+export const getArtifacts = (id: string) =>
+  request<JobArtifacts>(`/jobs/${encodeURIComponent(id)}/artifacts`);
