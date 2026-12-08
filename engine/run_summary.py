@@ -45,6 +45,11 @@ STAGES = [
 ]
 
 
+# The outputs that speak. Only these have a voice to clone, speakers to tell
+# apart, or a soundtrack to mix under. A subtitle run speaks nothing.
+SPEAKING_KINDS = ("dub", "audio")
+
+
 def stage_rows(job: dict) -> list:
     """
     Each stage with the state it actually reached.
@@ -66,6 +71,10 @@ def stage_rows(job: dict) -> list:
             if stems:
                 row["detail"] = (f"{stems.get('chunks', '?')} chunk(s), "
                                  f"model {stems.get('model', 'htdemucs')}")
+            elif job.get("kind") not in SPEAKING_KINDS:
+                # There is no soundtrack to separate in a text-only output.
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
             elif optional:
                 row["state"] = "skipped"
                 row["detail"] = ("Background separation is off, or Demucs is "
@@ -76,6 +85,11 @@ def stage_rows(job: dict) -> list:
                 labels = sorted({t.get("speaker") for t in diarization})
                 row["detail"] = (f"{len(diarization)} turns, "
                                  f"{len(labels)} speaker(s)")
+            elif job.get("kind") not in SPEAKING_KINDS:
+                # Nothing is spoken in a text-only output, so the speakers of
+                # the clip are irrelevant rather than unavailable.
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
             else:
                 row["state"] = "fallback"
                 row["detail"] = ("Speaker detection is unavailable, so the "
@@ -85,9 +99,27 @@ def stage_rows(job: dict) -> list:
                 cloned = sum(1 for s in speakers
                              if SPK.status_of(s) == SPK.CLONED)
                 row["detail"] = f"{cloned}/{len(speakers)} speaker(s) cloned"
+            elif not (job.get("reference") or job.get("reference_path")):
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
+        elif key == "translating":
+            if not (job.get("translated_segments") or job.get("translated_text")):
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
+        elif key == "synthesizing_voice":
+            if not (job.get("dub_path") or job.get("plan")):
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
+        elif key == "assembling_dialogue":
+            if not job.get("dub_path"):
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
         elif key == "mixing_background":
             if job.get("mixed_path"):
                 row["detail"] = "dialogue over the preserved background"
+            elif job.get("kind") not in SPEAKING_KINDS:
+                row["state"] = "skipped"
+                row["detail"] = f"not needed for a {job.get('kind')} output"
             elif optional:
                 row["state"] = "skipped"
                 row["detail"] = ("No background was preserved, so the dub is "
@@ -110,6 +142,16 @@ def stage_rows(job: dict) -> list:
             sync = job.get("sync") or {}
             if sync.get("reason"):
                 row["detail"] = sync["reason"]
+            elif not (job.get("output_path") or job.get("dub_path")):
+                row["state"] = "skipped"
+                row["detail"] = ("There is no audio or picture to check, so "
+                                 "nothing was measured.")
+        elif key == "uploading_result":
+            if not (job.get("output_path") or job.get("dub_path")
+                    or job.get("filed_at")):
+                row["state"] = "skipped"
+                row["detail"] = ("A text-only run has nothing to write; the "
+                                 "transcript is exported on request.")
 
         rows.append(row)
     return rows
@@ -289,7 +331,7 @@ def warnings(job: dict) -> list:
     out = []
     speakers = SPK.normalize_speakers(job.get("speakers"))
 
-    if not job.get("diarization"):
+    if not job.get("diarization") and job.get("kind") in SPEAKING_KINDS:
         out.append("Speaker detection did not run, so the whole video is "
                    "dubbed in one voice.")
 

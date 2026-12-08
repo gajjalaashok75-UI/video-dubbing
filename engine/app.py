@@ -41,6 +41,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 # ---------------------------------------------------------------------------
 import numpy as np
 
+import artifacts
 import av_sync
 import dubbing
 import engines
@@ -1923,6 +1924,16 @@ async def get_job_status(job_id: str):
         response["subtitle_language"] = job.get("subtitle_language")
         response["project_id"] = job.get("project_id", job_id)
         response["video_stale"] = bool(job.get("video_stale"))
+        # What this render was made with. The studio compares it against the
+        # settings on screen: adding a music bed after a render used to leave
+        # the bar saying "up to date", because only the kind and the language
+        # were ever compared.
+        response["render"] = {
+            "music": bool(job.get("music_path")),
+            "music_gain": job.get("music_gain"),
+            "background": bool(job.get("stems")),
+            "trim": job.get("trim"),
+        }
         if job.get("reference_path"):
             response["reference_audio"] = f"/jobs/{job_id}/audio/reference"
         if job.get("dub_path"):
@@ -1959,6 +1970,57 @@ async def get_job_video(job_id: str, download: bool = False):
     lang = job.get("target_language") or "dub"
     return FileResponse(path, media_type="video/mp4",
                         filename=f"{stem}_{lang}.mp4")
+
+
+@app.get("/jobs/{job_id}/source")
+async def get_job_source(job_id: str, download: bool = False):
+    """
+    The clip that was imported, so a reopened project can still be watched.
+
+    The studio plays the local file the browser holds, which is gone the moment
+    the page is reloaded. Everything else about a project survives on disk, so
+    the source clip was the one part of a reopened project that could not be
+    seen - and comparing the original against the dub is the whole point of
+    opening it again.
+    """
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    path = job.get("input_path")
+    if not path or not os.path.isfile(path):
+        raise HTTPException(
+            status_code=404,
+            detail="The source clip is no longer on disk.")
+    from fastapi.responses import FileResponse
+
+    ext = os.path.splitext(path)[1].lower()
+    media = {".mov": "video/quicktime", ".webm": "video/webm",
+             ".mkv": "video/x-matroska", ".m4v": "video/mp4"}.get(ext, "video/mp4")
+    if not download:
+        return FileResponse(path, media_type=media)
+    stem = _project_name(job, job_id).rsplit(".", 1)[0].strip() or "videotrans"
+    stem = re.sub(r"[^\w\- ]+", "", stem).strip() or "videotrans"
+    return FileResponse(path, media_type=media,
+                        filename=f"{stem}_source{ext or '.mp4'}")
+
+
+@app.get("/jobs/{job_id}/artifacts")
+async def list_artifacts(job_id: str):
+    """
+    Every file this job left on disk, with what it is and how big it is.
+
+    The engine has always written these - stems, the dialogue track, a
+    per-speaker isolated take, the subtitle exports - and the studio could only
+    reach them by guessing URLs. This is the one place that says what exists,
+    so the interface can list it instead of inventing it.
+
+    Read-only. Only files this job recorded are listed; nothing is discovered
+    by walking a directory.
+    """
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JSONResponse(artifacts.describe(job, job_id))
 
 
 @app.post("/jobs/{job_id}/reveal")
