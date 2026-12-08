@@ -71,10 +71,11 @@ jobs:
       # web/ is committed so nobody needs Node just to run the app. If it has
       # drifted from the source it was built from, say so here rather than
       # letting someone run a stale interface.
+      #
+      # The check compares a hash of the source, not the built bytes: the CSS
+      # minifier rounds colour literals differently per platform, so a
+      # byte-diff failed on builds that were correct (see apps/studio/scripts/
+      # stamp.mjs).
       - name: web/ matches the source
-        run: |
-          if ! git diff --quiet -- web; then
-            echo "::error::web/ is out of date. Run 'cd apps/studio && npm run build' and commit the result."
-            git diff --stat -- web
-            exit 1
-          fi
+        run: npm run stamp:check
+        working-directory: apps/studio

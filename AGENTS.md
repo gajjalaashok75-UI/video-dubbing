@@ -265,13 +265,54 @@
 - `docs/VALIDATION-MATRIX.md` is the real-video matrix. Every case is BLOCKED
   here. Do not mark a case PASS without actually running it.
 
+## Studio interface (apps/studio)
+
+- Two palettes, one product. `.console` (dark, fixed) is the studio workspace;
+  `.paper` (follows the OS theme) is projects, models and the landing page. They
+  are separate token sets in `src/index.css` (`--color-c-*` and `--color-*`), so
+  a console control cannot be dropped onto paper without restyling it.
+- `src/ui/` holds the primitives: Button, Dialog, Toast, Tooltip, Display, Tabs.
+  `src/components/console.tsx` keeps only the console's own chrome (`Tool`,
+  `Lamp`, `Panel`) and is imported by the studio alone.
+- Routes live in `src/app/router.tsx` under basename `/app`: `/welcome` (the
+  landing page, lazy), `/` (projects), `/studio`, `/setup` (lazy). A first-time
+  visitor is sent to `/welcome`; the flag is `videotrans.seenWelcome`, and the
+  rail's About entry reaches the page again.
+- The studio is MediaPool | Viewer | Inspector above a dock (Timeline, Dialogue,
+  Speakers, Report). Under 1100px (`src/lib/useMediaQuery.ts`) it stacks instead
+  of using `react-resizable-panels`; the code targets that library's v3 API
+  (`Panel` / `PanelGroup`), which v4 renamed.
+- Two layout traps, both fixed here: a `Panel` needs `h-full`, and a
+  `PanelGroup` inside a flex column needs `min-h-0 flex-1` — without it the
+  group takes 100% of the column and pushes the status bar off screen.
+- Progress is never simulated. Every screen reads a `JobStatus` polled at 1.6s,
+  and the step names are the engine's own `step` field.
+- `web/` is the built output and is committed. Run `npm run build` before
+  committing a frontend change: it writes `web/build.json` with the source
+  commit (`scripts/stamp.mjs`), and CI fails if the bundle has drifted from
+  `src/`.
+
 ## Lint and test
 
 - Python: the project enforces only correctness rules
   (`ruff check --select E9,F63,F7,F82`). Full `ruff check` reports ~260
   pre-existing style findings; do not treat those as regressions.
-- Frontend: `npx tsc -b && vite build` from `apps/studio`; `npx oxlint src`
-  for warnings.
+- Frontend: `npm run build` from `apps/studio` (tsc -b, vite build, then the
+  build stamp); `npx oxlint src` for warnings.
+- Browser tests: `npm run test:e2e` from `apps/studio` runs Playwright against
+  `e2e/mock-api.mjs`, a stand-in engine that answers the real response shapes
+  and walks a submitted job through the stages on a timer. No models, no GPU,
+  under two minutes. It proves the interface works, never that the pipeline
+  does. The mock is one process with one demo project, so tests run one at a
+  time and each calls `POST /__reset` first (`e2e/fixtures.ts`); add a test to
+  that fixture, not to `@playwright/test` directly, or it will inherit whatever
+  the previous test did to the demo project.
+  `node e2e/screenshot.mjs <route> <out.png> [w] [h] [fullPage] [theme]` shoots
+  any screen, which is the fastest way to look at a layout change.
+  The Playwright config reuses a server already listening on 8000 or 5173, so a
+  real engine or dev server left running silently answers the whole suite and
+  every demo-project test fails against it. Stop them first, or the run is
+  measuring the wrong process.
 - Unit tests: `./venv/bin/python -m unittest discover -s tests -v`. Seconds,
   no GPU, no models, no network. They pin the things that broke a hosted run:
   the PyAV ceiling that keeps `metadata_errors` available, the log follower not
