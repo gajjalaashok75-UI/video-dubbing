@@ -20,7 +20,7 @@ export default defineConfig({
     // Dev server talks to the Python API directly, so `npm run dev` behaves
     // exactly like the production mount without a CORS shim.
     proxy: Object.fromEntries(
-      ["/process_video", "/jobs", "/videos", "/languages", "/api"].map((p) => [
+      ["/process_video", "/voiceover", "/jobs", "/videos", "/projects", "/languages", "/api"].map((p) => [
         p,
         { target: "http://127.0.0.1:8000", changeOrigin: true },
       ])
