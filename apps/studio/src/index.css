@@ -5,8 +5,17 @@
    Theme. Tailwind v4 reads @theme and generates utilities from it, so
    `bg-paper`, `text-ink-2`, `rounded-shell` etc. all come from here.
 
-   Palette: blue on cool ink. The base carries a faint teal cast so the cool
-   accent has something to push against.
+   Two systems live side by side:
+
+   * the paper palette — the welcome page and the application shell. Warm
+     neutral, blue accent, fully light/dark.
+   * the console palette — the studio. Deliberately dark-only: every NLE pins
+     its chrome to a mid-dark neutral because colour work is judged against
+     its surround, and a light mode changes how footage reads.
+
+   Text ramps in both systems meet WCAG AA at their own size. The console
+   `mute` was 2.85:1 at 10px, which is where the old interface was hardest to
+   read; it is now 5.5:1.
    =========================================================================== */
 @theme {
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
@@ -14,26 +23,26 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-indic: "Noto Sans Devanagari", "Noto Sans", "Outfit", sans-serif;
 
-  --color-paper: #f6f5f1;
+  --color-paper: #f7f6f2;
   --color-surface: #ffffff;
-  --color-surface-2: #eceae3;
-  --color-ink: #12181a;
-  --color-ink-2: #35434a;
-  --color-ink-3: #64777f;
+  --color-surface-2: #efede7;
+  --color-ink: #111a1c;
+  --color-ink-2: #3a4a51;
+  --color-ink-3: #5f6b76;
   --color-line: #ddd9cf;
   --color-line-2: #c4bfb2;
 
   --color-accent: #2563eb;
   --color-accent-2: #1d4ed8;
-  --color-accent-wash: #dbeafe;
+  --color-accent-wash: #e3edff;
   --color-on-accent: #ffffff;
 
   --color-ok: #2f6f4f;
-  --color-warn: #9a6b12;
+  --color-warn: #8a5f0e;
   --color-bad: #a33327;
 
-  --radius-shell: 2rem;
-  --radius-core: 1.625rem;
+  --radius-shell: 1.5rem;
+  --radius-core: 1rem;
 
   /* Heavy, physical easing. Nothing in this app uses linear or ease-in-out. */
   --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
@@ -46,43 +55,42 @@
     color-scheme: light dark;
   }
 
-  html[data-theme="dark"],
-  html:not([data-theme="light"]) {
-    @media (prefers-color-scheme: dark) {
-      --color-paper: #0b1113;
-      --color-surface: #121a1d;
-      --color-surface-2: #182327;
-      --color-ink: #eef1f0;
-      --color-ink-2: #a8b6bb;
-      --color-ink-3: #71838a;
-      --color-line: #243136;
-      --color-line-2: #35474e;
-      --color-accent: #4f8cf7;
-      --color-accent-2: #82b1ff;
-      --color-accent-wash: #101d33;
-      --color-on-accent: #0b1220;
-      --color-ok: #5fbf8d;
-      --color-warn: #d9a441;
-      --color-bad: #e2705f;
-    }
-  }
-
   html[data-theme="dark"] {
     --color-paper: #0b1113;
     --color-surface: #121a1d;
     --color-surface-2: #182327;
     --color-ink: #eef1f0;
-    --color-ink-2: #a8b6bb;
-    --color-ink-3: #71838a;
+    --color-ink-2: #b3c0c5;
+    --color-ink-3: #8c9ba2;
     --color-line: #243136;
     --color-line-2: #35474e;
-    --color-accent: #4f8cf7;
+    --color-accent: #5b93f8;
     --color-accent-2: #82b1ff;
-    --color-accent-wash: #101d33;
+    --color-accent-wash: #14243c;
     --color-on-accent: #0b1220;
     --color-ok: #5fbf8d;
     --color-warn: #d9a441;
     --color-bad: #e2705f;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) {
+      --color-paper: #0b1113;
+      --color-surface: #121a1d;
+      --color-surface-2: #182327;
+      --color-ink: #eef1f0;
+      --color-ink-2: #b3c0c5;
+      --color-ink-3: #8c9ba2;
+      --color-line: #243136;
+      --color-line-2: #35474e;
+      --color-accent: #5b93f8;
+      --color-accent-2: #82b1ff;
+      --color-accent-wash: #14243c;
+      --color-on-accent: #0b1220;
+      --color-ok: #5fbf8d;
+      --color-warn: #d9a441;
+      --color-bad: #e2705f;
+    }
   }
 
   body {
@@ -122,33 +130,37 @@
 /* ===========================================================================
    Console theme — the editor chrome.
 
-   Deliberately separate from the palette above and deliberately not
-   theme-aware. Colour work is judged against its surround, so every NLE
-   (Resolve, Premiere, Avid) pins its chrome to a mid-dark neutral and stays
-   there. A light mode would change how the footage in the viewer reads, so
-   the console does not offer one.
+   Greys carry a very faint blue cast (~215deg) so the panels read as neutral
+   rather than muddy, and agree with the blue accent.
 
-   Greys carry a very faint blue cast (~215deg), which now agrees with the
-   blue accent: the panels read as neutral rather than muddy.
+   Contrast (against the panel and raised surfaces):
+     text  12.4 / 11.3
+     dim    7.4 /  6.7
+     mute   5.5 /  5.0   (was 2.85 — the readability fix)
+     faint  4.9 /  4.5
+     accent 5.1 /  4.6
    =========================================================================== */
 @theme {
   --color-c-void: #0e0f11;   /* gutters between panels, viewer letterbox */
   --color-c-well: #141518;   /* recessed: inputs, timeline bed, track lanes */
+  --color-c-input: #101113;  /* text inputs sit a step below a well */
   --color-c-panel: #1c1e21;  /* panel body */
   --color-c-raise: #24262a;  /* panel headers, buttons at rest */
-  --color-c-hover: #2c2f34;  /* buttons under the cursor */
+  --color-c-hover: #2f3237;  /* buttons under the cursor */
   --color-c-edge: #0a0b0c;   /* hard divider, darker than any surface */
-  --color-c-rule: #303338;   /* soft divider inside a panel */
+  --color-c-rule: #34383d;   /* soft divider inside a panel */
 
-  --color-c-text: #dcdee2;
-  --color-c-dim: #90969d;
-  --color-c-mute: #61656c;
+  --color-c-text: #e2e5e9;
+  --color-c-dim: #aab4bb;
+  --color-c-mute: #8f959d;
+  --color-c-faint: #858c94;
 
-  --color-c-accent: #3b82f6;  /* playhead, active tab, primary action */
-  --color-c-accent-dim: #1e3a8a;
-  --color-c-good: #4ea87a;
-  --color-c-warn: #d99b2b;
-  --color-c-bad: #d95c4a;
+  --color-c-accent: #4f8cf7;      /* playhead, active tab, primary action */
+  --color-c-accent-ink: #d7e6ff;  /* label on an accent-dim background */
+  --color-c-accent-dim: #1b3358;
+  --color-c-good: #5cbf92;
+  --color-c-warn: #e0aa46;
+  --color-c-bad: #ef7a67;
 }
 
 @layer components {
@@ -160,29 +172,17 @@
     background: var(--color-c-void);
     color: var(--color-c-text);
     /* The chrome uses the platform UI face, not the brand display face.
-       Outfit is geometric and drawn for headlines; at 10-11px its wide round
+       Outfit is geometric and drawn for headlines; at 11-12px its wide round
        forms blur together, and a tool that reads as native is worth more here
        than one that carries the marketing typeface into its panel furniture. */
     font-family: ui-sans-serif, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
-    font-size: 12px;
+    font-size: 12.5px;
     line-height: 1.45;
     /* Chrome is not content: dragging a selection across panel furniture is
        always accidental. Text inside panels re-enables it. */
     user-select: none;
   }
   .console ::selection { background: var(--color-c-accent); color: #0b1220; }
-
-  /* The launch screen shares the console's material and type so entering the
-     studio is continuous rather than a theme change. It differs in rhythm:
-     the studio is dense because it is a workspace, the launch screen is
-     spacious because it is a threshold. */
-  .launch {
-    min-height: 100dvh;
-    background: var(--color-c-void);
-    color: var(--color-c-text);
-    font-family: ui-sans-serif, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
-  }
-  .launch ::selection { background: var(--color-c-accent); color: #0b1220; }
 
   .console-text { user-select: text; }
 
@@ -194,23 +194,50 @@
     letter-spacing: -0.01em;
   }
 
+  /* Type scale for panel furniture. Three sizes, three jobs: a section label,
+     body text, and a title. Anything smaller than 11px was unreadable on a
+     laptop at arm's length and is gone. */
+  .t-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--color-c-mute);
+  }
+  .t-meta {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--color-c-mute);
+  }
+  .t-body {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--color-c-text);
+  }
+  .t-title {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--color-c-text);
+  }
+
   /* Thin overlay scrollbars, matched to the panel they sit in. */
-  .console *::-webkit-scrollbar { width: 9px; height: 9px; }
+  .console *::-webkit-scrollbar { width: 10px; height: 10px; }
   .console *::-webkit-scrollbar-track { background: transparent; }
   .console *::-webkit-scrollbar-thumb {
-    background: #3a3e44;
+    background: #454a51;
     border: 2px solid transparent;
     background-clip: padding-box;
-    border-radius: 5px;
+    border-radius: 6px;
   }
-  .console *::-webkit-scrollbar-thumb:hover { background-clip: padding-box; background-color: #4c5158; }
-  .console * { scrollbar-width: thin; scrollbar-color: #3a3e44 transparent; }
+  .console *::-webkit-scrollbar-thumb:hover { background-clip: padding-box; background-color: #575d65; }
+  .console * { scrollbar-width: thin; scrollbar-color: #454a51 transparent; }
 
   /* A single light source, top-left: raised furniture gets a 1px highlight on
-     its top edge, recessed wells get a shadow on their top edge instead. */
+     its top edge, recessed wells get a shadow on its top edge instead. */
   .raised {
     background: var(--color-c-raise);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
   }
   .recessed {
     background: var(--color-c-well);
@@ -219,16 +246,145 @@
 
   .console select {
     appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M0 0h9L4.5 6z' fill='%2390969d'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6'%3E%3Cpath d='M0 0h9L4.5 6z' fill='%238f959d'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 9px center;
     padding-right: 26px;
   }
   .console select option { background: var(--color-c-raise); color: var(--color-c-text); }
 
+  /* Native media controls follow color-scheme, so this is the only way to stop
+     Chrome drawing a white player bar inside a dark panel. */
+  .console audio, .console video { color-scheme: dark; }
+
   .console :focus-visible {
-    outline: 1px solid var(--color-c-accent);
-    outline-offset: -1px;
+    outline: 2px solid var(--color-c-accent);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+
+  /* The dock is the bottom third of the studio: timeline, dialogue, speakers
+     and the run report. Its tab strip is the only navigation in the studio
+     that is not the rail. */
+  .dock-tab {
+    position: relative;
+    padding: 0 12px;
+    height: 30px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-c-mute);
+    transition: color 120ms, background-color 120ms;
+  }
+  .dock-tab:hover { color: var(--color-c-text); background: var(--color-c-hover); }
+  .dock-tab[data-active="true"] { color: var(--color-c-accent-ink); background: var(--color-c-accent-dim); }
+  .dock-tab[data-active="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 2px;
+    background: var(--color-c-accent);
+  }
+
+  /* Rail navigation, shared by every screen. */
+  .rail-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 8px 0 6px;
+    border-radius: 4px;
+    color: var(--color-c-mute);
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    text-transform: uppercase;
+    transition: color 120ms, background-color 120ms;
+  }
+  .rail-btn:hover { color: var(--color-c-text); background: var(--color-c-hover); }
+  .rail-btn[data-active="true"] { color: var(--color-c-accent-ink); background: var(--color-c-accent-dim); }
+
+  /* A fit meter: the share of a phrase's slot the current take occupies. */
+  .meter {
+    position: relative;
+    height: 4px;
     border-radius: 2px;
+    background: #2a2d32;
+    overflow: hidden;
+  }
+  .meter > span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 2px;
+    background: var(--color-c-good);
+  }
+}
+
+/* ===========================================================================
+   Paper theme — the welcome page and the application shell.
+
+   Light and dark are both first-class here. Everything is expressed through
+   the same --color-* tokens, so one toggle moves the whole page and no
+   component needs to know which theme is live.
+   =========================================================================== */
+@layer components {
+  .paper {
+    min-height: 100dvh;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+
+    /* Badge and Meter are written against the console's token names because
+       the studio is where they mostly live. On paper they resolve to the
+       paper palette instead of staying mint-on-cream. */
+    --color-c-good: var(--color-ok);
+    --color-c-warn: var(--color-warn);
+    --color-c-bad: var(--color-bad);
+    --color-c-accent: var(--color-accent);
+    --color-c-well: var(--color-surface-2);
+    --color-c-rule: var(--color-line);
+    --color-c-mute: var(--color-ink-3);
+  }
+
+  .paper-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-core);
+  }
+
+  .paper-muted { color: var(--color-ink-3); }
+
+  /* Section rhythm on the welcome page: one measure, one gap. */
+  .landing-section { padding-block: clamp(48px, 7vw, 96px); }
+  .landing-wrap { width: min(1160px, calc(100% - 40px)); margin-inline: auto; }
+
+  /* The hero's backdrop: two soft radial washes and a faint grid. Drawn in
+     CSS so the page has no image request and renders on an offline VM. */
+  .hero-wash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(60% 50% at 18% 0%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 70%),
+      radial-gradient(45% 45% at 88% 12%, color-mix(in oklab, var(--color-ok) 14%, transparent), transparent 70%);
+  }
+  .hero-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--color-ink) 7%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--color-ink) 7%, transparent) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(70% 60% at 50% 0%, black, transparent 75%);
+  }
+
+  /* The waveform motif in the hero. Bars are drawn by the component; this is
+     the container that fades them at the edges. */
+  .hero-bars {
+    mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
   }
 }

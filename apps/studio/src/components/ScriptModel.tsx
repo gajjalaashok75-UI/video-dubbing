@@ -13,11 +13,12 @@ import { CaretDown, CaretRight, Check, Warning } from "@phosphor-icons/react";
 import {
   getLlmSettings, saveLlmSettings, testLlmSettings, type LlmStatus,
 } from "@/lib/api";
-import { Tool, Lamp } from "./console";
+import { Lamp } from "./console";
+import { Button } from "@/ui/Button";
 import { cx } from "@/lib/cx";
 
 const Label = ({ children }: { children: React.ReactNode }) => (
-  <h3 className="mt-5 text-[10px] font-medium uppercase tracking-[0.14em] text-c-mute">
+  <h3 className="mt-5 text-[11.5px] font-medium uppercase tracking-[0.14em] text-ink-3">
     {children}
   </h3>
 );
@@ -101,25 +102,25 @@ export function ScriptModel() {
       (!!spec?.needs_url && customUrl !== status.custom_url));
 
   return (
-    <section className="mt-8 border-t border-c-rule pt-4">
+    <section className="mt-8 border-t border-line pt-4">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center gap-2 text-left"
         aria-expanded={open}
       >
-        {open ? <CaretDown size={11} className="text-c-mute" />
-              : <CaretRight size={11} className="text-c-mute" />}
-        <span className="text-[12px] text-c-text">Script model</span>
-        <span className="ml-auto flex items-center gap-1.5 text-[11px] text-c-dim">
+        {open ? <CaretDown size={11} className="text-ink-3" />
+              : <CaretRight size={11} className="text-ink-3" />}
+        <span className="text-[14px] text-ink">Script model</span>
+        <span className="ml-auto flex items-center gap-1.5 text-[12.5px] text-ink-2">
           <Lamp state={status?.enabled ? "good" : "bad"} />
-          {status ? `${status.providers[status.provider]?.label ?? status.provider} · ${status.model}` : "checking"}
+          {status ? `${status.providers?.[status.provider]?.label ?? status.provider} · ${status.model}` : "checking"}
         </span>
       </button>
 
       {open && (
         <div className="mt-4 max-w-[640px]">
-          <p className="text-[11px] leading-relaxed text-c-dim">
+          <p className="text-[12.5px] leading-relaxed text-ink-2">
             Rewrites a line shorter so it can be spoken at a natural pace
             instead of being compressed. Optional: everything else works
             without it.
@@ -133,10 +134,10 @@ export function ScriptModel() {
                 type="button"
                 onClick={() => pickProvider(name)}
                 className={cx(
-                  "rounded-[2px] border px-2 py-1.5 text-left text-[11px] transition-colors",
+                  "rounded-[10px] border px-2 py-1.5 text-left text-[12.5px] transition-colors",
                   provider === name
-                    ? "border-c-accent bg-c-accent-dim text-c-accent"
-                    : "border-c-rule bg-c-panel text-c-dim hover:border-c-mute hover:text-c-text"
+                    ? "border-accent bg-accent-wash text-accent"
+                    : "border-line bg-surface text-ink-2 hover:border-line-2 hover:text-ink"
                 )}
               >
                 {p.label}
@@ -146,8 +147,8 @@ export function ScriptModel() {
 
           {spec && (
             <p className={cx(
-              "mt-2 text-[10px] leading-relaxed",
-              spec.needs_key ? "text-c-warn" : "text-c-good"
+              "mt-2 text-[11.5px] leading-relaxed",
+              spec.needs_key ? "text-warn" : "text-ok"
             )}>
               {spec.needs_key
                 ? "Sends one line of translated text per rewrite. Video, audio and the cloned voice stay on this machine."
@@ -163,7 +164,7 @@ export function ScriptModel() {
               list="model-suggestions"
               spellCheck={false}
               placeholder={spec?.default_model}
-              className="recessed h-[26px] min-w-0 flex-1 rounded-[2px] border border-c-edge px-2 text-[11px] text-c-text placeholder:text-c-mute"
+              className="bg-surface-2 h-[26px] min-w-0 flex-1 rounded-[10px] border border-line px-2 text-[12.5px] text-ink placeholder:text-ink-3"
             />
             <datalist id="model-suggestions">
               {(provider === "ollama" && status?.installed?.length
@@ -173,7 +174,7 @@ export function ScriptModel() {
             </datalist>
           </div>
           {provider === "ollama" && status?.installed?.length === 0 && (
-            <p className="mt-1 text-[10px] text-c-warn">
+            <p className="mt-1 text-[11.5px] text-warn">
               Ollama is not answering. Start it, then pull a model.
             </p>
           )}
@@ -186,9 +187,9 @@ export function ScriptModel() {
                 onChange={(e) => setCustomUrl(e.target.value)}
                 spellCheck={false}
                 placeholder="https://your-server/v1"
-                className="recessed mt-2 h-[26px] w-full rounded-[2px] border border-c-edge px-2 text-[11px] text-c-text placeholder:text-c-mute"
+                className="bg-surface-2 mt-2 h-[26px] w-full rounded-[10px] border border-line px-2 text-[12.5px] text-ink placeholder:text-ink-3"
               />
-              <p className="mt-1 text-[10px] leading-relaxed text-c-mute">
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-3">
                 The endpoint's root, without /chat/completions. Anything that
                 speaks the OpenAI chat API works.
               </p>
@@ -207,9 +208,9 @@ export function ScriptModel() {
                 placeholder={status?.has_key && provider === status.provider
                   ? "A key is saved. Type to replace it."
                   : "Paste your key"}
-                className="recessed mt-2 h-[26px] w-full rounded-[2px] border border-c-edge px-2 text-[11px] text-c-text placeholder:text-c-mute"
+                className="bg-surface-2 mt-2 h-[26px] w-full rounded-[10px] border border-line px-2 text-[12.5px] text-ink placeholder:text-ink-3"
               />
-              <p className="mt-1 text-[10px] leading-relaxed text-c-mute">
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-3">
                 Stored on this machine only, readable by your user account
                 alone. It is never sent anywhere except to that provider.
               </p>
@@ -217,23 +218,23 @@ export function ScriptModel() {
           )}
 
           <div className="mt-4 flex items-center gap-1.5">
-            <Tool primary onClick={save} disabled={!!busy || !dirty}>
+            <Button variant="primary" size="sm" onClick={save} disabled={!!busy || !dirty}>
               {busy === "save" ? "Saving…" : "Save"}
-            </Tool>
-            <Tool onClick={test} disabled={!!busy || dirty}>
+            </Button>
+            <Button variant="default" size="sm" onClick={test} disabled={!!busy || dirty}>
               {busy === "test" ? "Testing…" : "Test"}
-            </Tool>
+            </Button>
             {note && (
               <span className={cx(
-                "ml-1 flex items-center gap-1.5 text-[11px]",
-                failed ? "text-c-bad" : "text-c-good"
+                "ml-1 flex items-center gap-1.5 text-[12.5px]",
+                failed ? "text-bad" : "text-ok"
               )}>
                 {failed ? <Warning size={11} weight="fill" /> : <Check size={11} weight="bold" />}
                 <span className="console-text">{note}</span>
               </span>
             )}
             {dirty && !note && (
-              <span className="ml-1 text-[10px] text-c-mute">Save to apply, then test.</span>
+              <span className="ml-1 text-[11.5px] text-ink-3">Save to apply, then test.</span>
             )}
           </div>
         </div>

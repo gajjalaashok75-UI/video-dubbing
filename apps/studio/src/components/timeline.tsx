@@ -228,6 +228,9 @@ export function Timeline({
       <Ruler duration={duration} onSeek={onSeek} />
 
       <div className="relative min-h-0 flex-1 overflow-y-auto">
+        {/* The stage strip is the progress view, so it only earns a row while
+            a run is in flight; afterwards the report says what happened. */}
+        {!finished && (
         <Track name="PROC">
           {stages.map((label, i) => {
             const done = finished || i < stageIndex;
@@ -254,6 +257,7 @@ export function Timeline({
             );
           })}
         </Track>
+        )}
 
         <Track name="V1">
           {sourceName ? (
@@ -288,7 +292,7 @@ export function Timeline({
             </Clip>
           ) : (
             <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-c-mute">
-              chosen during the run
+              pick a phrase to see its reference
             </span>
           )}
         </Track>
