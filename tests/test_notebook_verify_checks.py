@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-GENERATOR = REPO_ROOT / "deploy" / "notebooks" / "build_notebooks.py"
+GENERATOR = REPO_ROOT / "deploy" / "notebooks" / "notebook_cells.py"
 REQUIREMENTS = REPO_ROOT / "requirements.txt"
 
 

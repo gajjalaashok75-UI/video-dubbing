@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT / "engine"))
 
 import deploy_helpers as runtime  # noqa: E402
 
-GENERATOR = ROOT / "deploy" / "notebooks" / "build_notebooks.py"
+GENERATOR = ROOT / "deploy" / "notebooks" / "notebook_cells.py"
 NOTEBOOKS = (ROOT / "deploy" / "notebooks" / "colab.ipynb",
              ROOT / "deploy" / "notebooks" / "kaggle.ipynb")
 

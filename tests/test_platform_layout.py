@@ -2,20 +2,24 @@
 The checkout and the runtime tree must agree on what platform this is.
 
 `detect_platform()` returns "colab" for anything with a /content mount, checked
-before /kaggle. The notebook's repo-dir expression tested /kaggle first, so a
-Colab instance that also had a /kaggle directory cloned the checkout to
+before /kaggle. A notebook that tested /kaggle first cloned the checkout to
 /kaggle/working/video-dubbing while the runtime tree - uploads, renders, and the
 server log the user is told to read - went to /content/videotrans-runtime:
 
     File "/kaggle/working/video-dubbing/engine/app.py", line 429, in process_video_task
     Server log: /content/videotrans-runtime/logs/server.log
 
-Two volumes for one session. These tests pin the rule, including the generated
-notebooks, since those are what actually run.
+Two volumes for one session. The notebooks used to share one cell list and
+decide at run time, which is what made that possible. They are now written
+separately - `build_colab.py` and `build_kaggle.py` - with the path baked in as
+a literal, so there is no platform question left to answer wrongly. These tests
+pin that: each notebook resolves to its own platform's path, mentions no other
+platform's path or SDK, and refuses to run on the wrong machine.
 """
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import sys
@@ -25,44 +29,70 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
-sys.path.insert(0, str(ROOT / "deploy" / "notebooks"))
 
-import build_notebooks  # noqa: E402
 import deploy_helpers as runtime  # noqa: E402
 
-NOTEBOOKS = (ROOT / "deploy" / "notebooks" / "colab.ipynb",
-             ROOT / "deploy" / "notebooks" / "kaggle.ipynb")
+NOTEBOOKS = {"colab": ROOT / "deploy" / "notebooks" / "colab.ipynb",
+             "kaggle": ROOT / "deploy" / "notebooks" / "kaggle.ipynb"}
 
 
-class _FakePath:
-    def __init__(self, dirs: set[str]) -> None:
-        self._dirs = dirs
-
-    def isdir(self, path: str) -> bool:
-        return path in self._dirs
+def notebook_cells(platform: str) -> list[str]:
+    notebook = json.loads(NOTEBOOKS[platform].read_text(encoding="utf-8"))
+    return ["".join(cell["source"]) for cell in notebook["cells"]]
 
 
-class _FakeOs:
-    """Just enough of `os` to evaluate the notebook's expression."""
-
-    def __init__(self, dirs: set[str], cwd: str = "/somewhere",
-                 env: dict | None = None) -> None:
-        self.path = _FakePath(dirs)
-        self._cwd = cwd
-        self.environ = dict(env or {})
-
-    def getcwd(self) -> str:
-        return self._cwd
+def code_cells(platform: str) -> list[str]:
+    notebook = json.loads(NOTEBOOKS[platform].read_text(encoding="utf-8"))
+    return ["".join(cell["source"]) for cell in notebook["cells"]
+            if cell["cell_type"] == "code"]
 
 
-def repo_dir_from_notebook(dirs: set[str], env: dict | None = None) -> str:
-    return eval(build_notebooks.REPO_DIR_EXPR,          # noqa: S307
-                {"os": _FakeOs(dirs, env=env)})
+def notebook_source(platform: str) -> str:
+    return "\n".join(notebook_cells(platform))
 
 
-def notebook_source(path: Path) -> str:
-    notebook = json.loads(path.read_text(encoding="utf-8"))
-    return "\n".join("".join(cell["source"]) for cell in notebook["cells"])
+def resolver_source(platform: str) -> str:
+    """The `_resolve_repo_dir` function, read out of the notebook itself.
+
+    Read from the notebook rather than the generator: what runs is what is
+    tested, so a hand-edited notebook cannot pass on the generator's behalf.
+    """
+    for cell in notebook_cells(platform):
+        try:
+            tree = ast.parse(cell)
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name == "_resolve_repo_dir":
+                return ast.get_source_segment(cell, node)
+    raise AssertionError(f"_resolve_repo_dir not found in {platform}.ipynb")
+
+
+def resolve(platform: str, existing: set[str], env: dict | None = None,
+            cwd: str = "/somewhere") -> str:
+    """Run the notebook's own resolver against a described filesystem."""
+    with mock.patch("os.path.isfile", lambda p: p in existing), \
+            mock.patch("os.getcwd", lambda: cwd), \
+            mock.patch.dict(os.environ, dict(env or {}), clear=True):
+        namespace: dict = {}
+        exec(resolver_source(platform), namespace)      # noqa: S102
+        return namespace["_resolve_repo_dir"]()
+
+
+def guard_source(platform: str) -> str:
+    """The platform guard from the first cell, up to and including its raise."""
+    for cell in notebook_cells(platform):
+        if "This is the " in cell and "raise RuntimeError" in cell:
+            start = cell.index("# This notebook is the ")
+            end = cell.index('instead.")', start) + len('instead.")')
+            return cell[start:end]
+    raise AssertionError(f"platform guard not found in {platform}.ipynb")
+
+
+def run_guard(platform: str, existing: set[str], env: dict | None = None) -> None:
+    with mock.patch("os.path.isdir", lambda p: p in existing), \
+            mock.patch.dict(os.environ, dict(env or {}), clear=True):
+        exec(guard_source(platform), {"os": os})        # noqa: S102
 
 
 class RepoDirRuleTests(unittest.TestCase):
@@ -76,56 +106,72 @@ class RepoDirRuleTests(unittest.TestCase):
                     "different volumes",
                 )
 
-    def test_notebook_rule_picks_kaggle_when_both_directories_exist(self):
-        # The regression: a Kaggle image also mounts /content, so the two
-        # markers are not mutually exclusive and order decides. Kaggle is tested
-        # first, matching `detect_platform`, so the checkout and the runtime tree
-        # land on the same volume.
-        self.assertEqual(repo_dir_from_notebook({"/content", "/kaggle"}),
-                         "/kaggle/working/video-dubbing")
+    def test_each_notebook_defaults_to_its_own_platform_path(self):
+        # The literal, with nothing on disk: no detection, no guessing.
+        self.assertEqual(resolve("colab", set()), "/content/video-dubbing")
+        self.assertEqual(resolve("kaggle", set()), "/kaggle/working/video-dubbing")
 
-    def test_the_platform_environment_variables_decide(self):
-        # The marker each platform actually sets is definitive; the directories
-        # are only a fallback for an image that sets neither.
-        self.assertEqual(
-            repo_dir_from_notebook(set(), {"KAGGLE_KERNEL_RUN_TYPE": "Interactive"}),
-            "/kaggle/working/video-dubbing")
-        self.assertEqual(
-            repo_dir_from_notebook(set(), {"COLAB_GPU": "1"}),
-            "/content/video-dubbing")
-
-    def test_notebook_rule_on_each_platform(self):
-        self.assertEqual(repo_dir_from_notebook({"/content"}), "/content/video-dubbing")
-        self.assertEqual(repo_dir_from_notebook({"/kaggle"}),
-                         "/kaggle/working/video-dubbing")
-
-    def test_notebook_rule_falls_back_to_the_working_directory(self):
-        self.assertEqual(repo_dir_from_notebook(set()), "/somewhere")
-
-    def test_notebook_rule_agrees_with_repo_dir(self):
-        # as_posix(): the notebooks run on Linux, where the expression is
-        # evaluated, so compare the path text it would produce there.
-        pairs = (("colab", {"/content"}), ("kaggle", {"/kaggle"}))
-        for platform, dirs in pairs:
+    def test_each_notebook_matches_repo_dir(self):
+        for platform in NOTEBOOKS:
             with self.subTest(platform=platform):
-                self.assertEqual(repo_dir_from_notebook(dirs),
+                self.assertEqual(resolve(platform, set()),
                                  runtime.repo_dir(platform).as_posix())
 
-    def test_notebook_rule_and_detect_platform_agree_when_both_exist(self):
-        # The two must not disagree: the bug was detect_platform saying "colab"
-        # (runtime tree under /content) while the checkout went to /kaggle.
-        for dirs in ({"/content", "/kaggle"}, {"/content"}, {"/kaggle"}, set()):
-            with self.subTest(dirs=dirs):
-                chosen = repo_dir_from_notebook(dirs)
-                fake = _FakeOs(dirs)
-                if fake.environ.get("KAGGLE_KERNEL_RUN_TYPE") or "/kaggle" in dirs:
-                    platform = "kaggle"
-                elif fake.environ.get("COLAB_GPU") or "/content" in dirs:
-                    platform = "colab"
-                else:
-                    platform = None
-                if platform is not None:
-                    self.assertEqual(chosen, runtime.repo_dir(platform).as_posix())
+    def test_a_kaggle_mount_cannot_move_the_colab_checkout(self):
+        # The old failure: a Kaggle image also mounts /content, so a shared
+        # notebook had to decide between them. The Colab notebook has no
+        # /kaggle branch at all - there is nothing to decide.
+        self.assertEqual(resolve("colab", {"/content", "/kaggle"},
+                                 {"KAGGLE_KERNEL_RUN_TYPE": "Interactive"}),
+                         "/content/video-dubbing")
+
+    def test_a_content_mount_cannot_move_the_kaggle_checkout(self):
+        self.assertEqual(resolve("kaggle", {"/content", "/kaggle"},
+                                 {"COLAB_GPU": "1"}),
+                         "/kaggle/working/video-dubbing")
+
+    def test_an_existing_checkout_is_used_where_it_sits(self):
+        # An unzipped copy has no .git and may not be at the platform path.
+        self.assertEqual(resolve("kaggle", {"/tmp/here/requirements.txt"},
+                                 cwd="/tmp/here"), "/tmp/here")
+        self.assertEqual(resolve("colab", {"/tmp/here/requirements.txt"},
+                                 cwd="/tmp/here"), "/tmp/here")
+
+    def test_a_pinned_path_wins(self):
+        for platform in NOTEBOOKS:
+            with self.subTest(platform=platform):
+                self.assertEqual(
+                    resolve(platform, {"/pinned/requirements.txt"},
+                            {"VIDEOTRANS_REPO_DIR": "/pinned"}),
+                    "/pinned")
+
+
+class PlatformGuardTests(unittest.TestCase):
+    """Each notebook refuses to run on the other platform, loudly."""
+
+    def test_the_colab_notebook_runs_on_colab(self):
+        run_guard("colab", {"/content"})
+        run_guard("colab", set(), {"COLAB_GPU": "1"})
+
+    def test_the_colab_notebook_refuses_a_kaggle_machine(self):
+        with self.assertRaisesRegex(RuntimeError, "open kaggle.ipynb"):
+            run_guard("colab", {"/kaggle"},
+                      {"KAGGLE_KERNEL_RUN_TYPE": "Interactive"})
+
+    def test_the_kaggle_notebook_runs_on_kaggle(self):
+        run_guard("kaggle", {"/kaggle"})
+        run_guard("kaggle", set(), {"KAGGLE_KERNEL_RUN_TYPE": "Interactive"})
+
+    def test_the_kaggle_notebook_refuses_a_colab_machine(self):
+        with self.assertRaisesRegex(RuntimeError, "open colab.ipynb"):
+            run_guard("kaggle", {"/content"}, {"COLAB_GPU": "1"})
+
+    def test_a_pinned_checkout_skips_the_guard(self):
+        # Someone running the notebook against their own machine says so with
+        # the pin, and the guard gets out of the way.
+        for platform in NOTEBOOKS:
+            with self.subTest(platform=platform):
+                run_guard(platform, set(), {"VIDEOTRANS_REPO_DIR": "/somewhere"})
 
 
 class DetectPlatformTests(unittest.TestCase):
@@ -174,54 +220,81 @@ class DetectPlatformTests(unittest.TestCase):
 
 
 class GeneratedNotebookTests(unittest.TestCase):
-    """The committed notebooks must match the generator's current cells."""
+    """The committed notebooks must match their generators' current cells."""
 
     def test_both_notebooks_use_the_tee_safe_follower(self):
-        for path in NOTEBOOKS:
-            with self.subTest(notebook=path.name):
-                src = notebook_source(path)
+        for platform in NOTEBOOKS:
+            with self.subTest(notebook=platform):
+                src = notebook_source(platform)
                 self.assertIn("runtime.follow_log(", src,
-                              "regenerate: python deploy/notebooks/build_notebooks.py")
+                              "regenerate: python deploy/notebooks/build_colab.py "
+                              "and build_kaggle.py")
                 self.assertNotIn("fh.readline()", src,
                                  "the old print-a-read-line loop is back")
 
     def test_both_notebooks_fetch_the_vendored_fork(self):
-        for path in NOTEBOOKS:
-            with self.subTest(notebook=path.name):
-                self.assertIn("scripts/vendor_f5_tts.py", notebook_source(path),
+        for platform in NOTEBOOKS:
+            with self.subTest(notebook=platform):
+                self.assertIn("scripts/vendor_f5_tts.py",
+                              notebook_source(platform),
                               "the Indian-language voice needs the f5_tts fork "
                               "fetched during setup")
 
-    def test_both_notebooks_use_the_shared_repo_dir_rule(self):
-        # One resolver, decided once, in the first cell. The cells used to
-        # recompute REPO_DIR independently and disagree, so a Kaggle session
-        # whose checkout was at /kaggle/working/video-dubbing had a later cell
-        # `os.chdir` into /content/video-dubbing and raise FileNotFoundError.
-        for path in NOTEBOOKS:
-            with self.subTest(notebook=path.name):
-                src = notebook_source(path)
+    def test_neither_notebook_detects_a_platform(self):
+        # The whole point of the split: a notebook that asks which platform it
+        # is on can get the answer wrong. These have nothing to ask.
+        for platform in NOTEBOOKS:
+            with self.subTest(notebook=platform):
+                src = notebook_source(platform)
+                self.assertNotIn("notebook_public_url", src)
+
+    def test_the_colab_notebook_names_only_colab(self):
+        src = notebook_source("colab")
+        self.assertIn('"/content/video-dubbing"', src)
+        self.assertIn("from google.colab import userdata", src)
+        self.assertNotIn("/kaggle/working", src)
+        self.assertNotIn("kaggle_secrets", src)
+
+    def test_the_kaggle_notebook_names_only_kaggle(self):
+        src = notebook_source("kaggle")
+        self.assertIn('"/kaggle/working/video-dubbing"', src)
+        self.assertIn("from kaggle_secrets import UserSecretsClient", src)
+        self.assertNotIn("/content/video-dubbing", src)
+        self.assertNotIn("from google.colab", src)
+
+    def test_both_notebooks_carry_the_repo_dir_round_trip(self):
+        # One resolver, decided once, then read by every later cell - including
+        # the server subprocess - so no cell can recompute a different path.
+        for platform in NOTEBOOKS:
+            with self.subTest(notebook=platform):
+                src = notebook_source(platform)
                 self.assertIn("def _resolve_repo_dir():", src)
                 self.assertIn('os.environ["VIDEOTRANS_REPO_DIR"] = REPO_DIR', src)
                 self.assertIn('os.environ.get("VIDEOTRANS_REPO_DIR")', src)
-                self.assertIn('"/kaggle/working/video-dubbing"', src)
-                self.assertIn('"/content/video-dubbing"', src)
 
-    def test_both_notebooks_read_the_platform_secret(self):
+    def test_the_secret_cell_uses_this_platforms_sdk(self):
         # A secret added after the kernel started is not in os.environ; the
         # token cell has to fetch it through the platform SDK and export it,
         # or the download step never sees it.
-        for path in NOTEBOOKS:
-            with self.subTest(notebook=path.name):
-                src = notebook_source(path)
-                self.assertIn('userdata.get("HF_TOKEN")', src)
-                self.assertIn('get_secret("HF_TOKEN")', src)
+        self.assertIn('userdata.get("HF_TOKEN")', notebook_source("colab"))
+        self.assertIn('get_secret("HF_TOKEN")', notebook_source("kaggle"))
 
     def test_notebooks_have_cell_ids(self):
         # nbformat 4.5 requires an id per cell; hand-edited cells lose them.
-        for path in NOTEBOOKS:
-            with self.subTest(notebook=path.name):
-                notebook = json.loads(path.read_text(encoding="utf-8"))
+        for platform in NOTEBOOKS:
+            with self.subTest(notebook=platform):
+                notebook = json.loads(NOTEBOOKS[platform].read_text(encoding="utf-8"))
                 self.assertTrue(all("id" in cell for cell in notebook["cells"]))
+
+    def test_every_code_cell_is_valid_python(self):
+        # The notebooks are generated by string interpolation, so a stray brace
+        # or an unfilled placeholder is a syntax error in someone's session.
+        for platform in NOTEBOOKS:
+            for index, cell in enumerate(code_cells(platform)):
+                with self.subTest(notebook=platform, cell=index):
+                    if cell.lstrip().startswith(("%", "!")):
+                        continue
+                    ast.parse(cell)
 
 
 if __name__ == "__main__":

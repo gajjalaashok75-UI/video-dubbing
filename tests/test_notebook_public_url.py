@@ -87,59 +87,59 @@ class ColabProxyUrlTests(unittest.TestCase):
     def test_a_proxy_url_is_returned(self):
         output = _FakeOutput([PROXY])
         with _Colab(output), _no_sleep():
-            self.assertEqual(runtime._colab_proxy_url(8000), PROXY)
+            self.assertEqual(runtime.colab_proxy_url(8000), PROXY)
         self.assertEqual(output.scripts, ["google.colab.kernel.proxyPort(8000)"])
 
     def test_a_trailing_slash_is_removed(self):
         output = _FakeOutput([PROXY + "/"])
         with _Colab(output), _no_sleep():
-            self.assertEqual(runtime._colab_proxy_url(8000), PROXY)
+            self.assertEqual(runtime.colab_proxy_url(8000), PROXY)
 
     def test_the_reply_is_awaited_with_a_timeout(self):
         output = _FakeOutput([PROXY])
         with _Colab(output), _no_sleep():
-            runtime._colab_proxy_url(8000)
+            runtime.colab_proxy_url(8000)
         self.assertEqual(output.kwargs, [{"timeout_sec": 10}])
 
     def test_a_none_reply_is_retried(self):
         output = _FakeOutput([None, PROXY])
         with _Colab(output), _no_sleep():
-            self.assertEqual(runtime._colab_proxy_url(8000), PROXY)
+            self.assertEqual(runtime.colab_proxy_url(8000), PROXY)
         self.assertEqual(len(output.scripts), 2)
 
     def test_a_loopback_reply_is_rejected(self):
         output = _FakeOutput(["http://127.0.0.1:8000"])
         with _Colab(output), _no_sleep():
-            self.assertIsNone(runtime._colab_proxy_url(8000))
+            self.assertIsNone(runtime.colab_proxy_url(8000))
 
     def test_a_reply_without_the_port_is_rejected(self):
         output = _FakeOutput(["https://example.com/"])
         with _Colab(output), _no_sleep():
-            self.assertIsNone(runtime._colab_proxy_url(8000))
+            self.assertIsNone(runtime.colab_proxy_url(8000))
 
     def test_an_exception_is_retried(self):
         output = _FakeOutput([RuntimeError("frontend busy"), PROXY])
         with _Colab(output), _no_sleep():
-            self.assertEqual(runtime._colab_proxy_url(8000), PROXY)
+            self.assertEqual(runtime.colab_proxy_url(8000), PROXY)
         self.assertEqual(len(output.scripts), 2)
 
     def test_the_attempts_are_bounded(self):
         output = _FakeOutput([])  # every reply is None
         with _Colab(output), _no_sleep():
-            self.assertIsNone(runtime._colab_proxy_url(8000, attempts=3))
+            self.assertIsNone(runtime.colab_proxy_url(8000, attempts=3))
         self.assertEqual(len(output.scripts), 3)
 
     def test_an_eval_js_without_timeout_sec_still_works(self):
         output = _FakeOutputNoTimeout([PROXY])
         with _Colab(output), _no_sleep():
-            self.assertEqual(runtime._colab_proxy_url(8000), PROXY)
+            self.assertEqual(runtime.colab_proxy_url(8000), PROXY)
         self.assertEqual(output.kwargs, [{}])  # retried without the keyword
 
     def test_no_google_colab_module_returns_none(self):
         saved = sys.modules.get("google.colab")
         sys.modules["google.colab"] = None  # makes the import raise
         try:
-            self.assertIsNone(runtime._colab_proxy_url(8000))
+            self.assertIsNone(runtime.colab_proxy_url(8000))
         finally:
             if saved is None:
                 sys.modules.pop("google.colab", None)
@@ -193,7 +193,18 @@ class ServerCellTests(unittest.TestCase):
             with self.subTest(notebook=notebook):
                 source = self._server_cell(notebook)
                 self.assertIn("loopback address", source)
-                self.assertIn("notebook_public_url", source)
+                self.assertIn("Open a public URL", source)
+
+    def test_each_notebook_asks_its_own_route(self):
+        # No shared helper decides which platform this is: the Colab cell asks
+        # Colab's proxy, the Kaggle cell knows it has none and says so.
+        colab = self._server_cell("colab.ipynb")
+        self.assertIn("runtime.colab_proxy_url(PORT)", colab)
+        self.assertNotIn("notebook_public_url", colab)
+
+        kaggle = self._server_cell("kaggle.ipynb")
+        self.assertIn('runtime.public_url(PORT, "0.0.0.0")', kaggle)
+        self.assertNotIn("colab_proxy_url", kaggle)
 
 
 if __name__ == "__main__":

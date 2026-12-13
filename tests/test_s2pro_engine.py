@@ -411,7 +411,7 @@ class NotebookTests(unittest.TestCase):
     def test_the_install_cell_installs_fish_speech_without_deps(self):
         # Installing it WITH deps would pull torch 2.8 over the CUDA-12 torch
         # 2.6 build and break CTranslate2 with libcublas.so.12.
-        src = (ROOT / "deploy" / "notebooks" / "build_notebooks.py").read_text(
+        src = (ROOT / "deploy" / "notebooks" / "notebook_cells.py").read_text(
             encoding="utf-8")
         self.assertIn("fish-speech.git", src)
         block = src.split("S2PRO_PACKAGES")[0]
@@ -422,7 +422,7 @@ class NotebookTests(unittest.TestCase):
         # package aborts the whole `pip install` batch - which is how
         # `audiotools` went missing and S2 Pro failed to import. Nothing on the
         # TTS path imports it, so it must not be in the install list.
-        src = (ROOT / "deploy" / "notebooks" / "build_notebooks.py").read_text(
+        src = (ROOT / "deploy" / "notebooks" / "notebook_cells.py").read_text(
             encoding="utf-8")
         block = src.split("S2PRO_PACKAGES")[1].split("]")[0]
         self.assertNotIn("pyaudio", block)
@@ -430,14 +430,14 @@ class NotebookTests(unittest.TestCase):
     def test_the_dependency_group_is_installed_tolerantly(self):
         # The group must go through `pip_install` (per-package salvage), not a
         # single all-or-nothing `pip install`.
-        src = (ROOT / "deploy" / "notebooks" / "build_notebooks.py").read_text(
+        src = (ROOT / "deploy" / "notebooks" / "notebook_cells.py").read_text(
             encoding="utf-8")
         self.assertIn("failed = pip_install(", src)
 
     def test_the_import_check_names_the_modules_the_engine_loads(self):
         # `import fish_speech` passes on a broken install; the check must ask
         # for the modules `S2ProEngine.load()` actually imports.
-        src = (ROOT / "deploy" / "notebooks" / "build_notebooks.py").read_text(
+        src = (ROOT / "deploy" / "notebooks" / "notebook_cells.py").read_text(
             encoding="utf-8")
         self.assertIn("S2PRO_IMPORT", src)
         self.assertIn("fish_speech.models.dac.inference import load_model", src)
@@ -447,7 +447,7 @@ class NotebookTests(unittest.TestCase):
         # `fish_speech/models/dac/inference.py` calls
         # `pyrootutils.setup_root(..., indicator=".project-root")` at import
         # time; without a marker above it the import raises FileNotFoundError.
-        src = (ROOT / "deploy" / "notebooks" / "build_notebooks.py").read_text(
+        src = (ROOT / "deploy" / "notebooks" / "notebook_cells.py").read_text(
             encoding="utf-8")
         self.assertIn(".project-root", src)
 

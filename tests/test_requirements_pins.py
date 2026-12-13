@@ -322,7 +322,7 @@ class NotebookTorchTests(unittest.TestCase):
 
     def setUp(self):
         self.generator = (ROOT / "deploy" / "notebooks" /
-                          "build_notebooks.py").read_text(encoding="utf-8")
+                          "notebook_cells.py").read_text(encoding="utf-8")
 
     def test_the_install_cell_pins_the_cu124_build(self):
         self.assertIn("torch==2.6.0+cu124", self.generator)
