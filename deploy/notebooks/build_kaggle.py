@@ -21,8 +21,10 @@ import notebook_cells as nc
 
 KAGGLE = nc.Platform(
     name="Kaggle",
+    slug="kaggle",
     guard='# This notebook is the Kaggle one: every path below is Kaggle\'s. A Kaggle\n# image also mounts /content, which is exactly how a shared notebook used to\n# send the checkout to one volume and the runtime tree to another, so refuse\n# instead of guessing. Pin VIDEOTRANS_REPO_DIR to run it elsewhere.\nif not os.environ.get("VIDEOTRANS_REPO_DIR") and not (\n        os.environ.get("KAGGLE_KERNEL_RUN_TYPE") or os.path.isdir("/kaggle")):\n    raise RuntimeError(\n        "This is the Kaggle notebook. On Colab, open colab.ipynb instead.")',
     repo_dir="/kaggle/working/video-dubbing",
+    runtime_dir="/kaggle/working/videotrans-runtime",
     secret_snippet='        from kaggle_secrets import UserSecretsClient\n'
                    '        os.environ["HF_TOKEN"] = ('
                    'UserSecretsClient().get_secret("HF_TOKEN"))',

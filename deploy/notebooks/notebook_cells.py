@@ -37,7 +37,9 @@ class Platform:
     """
 
     name: str            # "Colab" / "Kaggle", for prose
+    slug: str            # "colab" / "kaggle", the platform's own key
     repo_dir: str        # where the checkout lives on this platform
+    runtime_dir: str     # where uploads, renders, the cache and the log go
     guard: str           # refuses to run the notebook on the wrong platform
     secret_snippet: str  # the SDK call that reads HF_TOKEN here
     gpu_line: str        # how the user picks a GPU, in this platform's menus
@@ -259,7 +261,9 @@ sys.path.insert(0, os.getcwd())
 
 from engine import deploy_helpers as runtime
 
-print("Platform:", runtime.detect_platform())
+# The notebook says which platform it is. Asking the machine is how a Colab
+# VM that also carries /kaggle labelled itself "kaggle" here.
+print("Platform:", "{p.slug}")
 print("Python:  ", sys.version.split()[0])
 
 report = runtime.hardware_report()
@@ -309,12 +313,17 @@ volume as the renders rather than in a cache a runtime restart discards.
 upload directory at import time.
 """)
 
-RUNTIME = code("""
+def runtime_cell(p: Platform) -> dict:
+    # The root is named here, not detected. A Colab VM that carries a /kaggle
+    # directory used to answer "kaggle" and write the renders there, where the
+    # session cannot keep them. RUNTIME_DIR still wins if the user sets it.
+    return code(f"""
+os.environ.setdefault("RUNTIME_DIR", "{p.runtime_dir}")
 dirs = runtime.configure_runtime()
 
 print("Runtime root:", next(iter(dirs.values())).parent)
 for name, path in dirs.items():
-    print(f"  {name:8} -> {path}")
+    print(f"  {{name:8}} -> {{path}}")
 
 # Finished videos land here; remembered for later cells.
 OUTPUT_DIR = dirs["output"]
@@ -1834,7 +1843,7 @@ TROUBLE_MD = """
 def cells(p: Platform) -> list[dict]:
     """One platform's notebook, in the order the user runs it."""
     return [title_cell(p), GET_CODE_MD, get_code_cell(p), CHECK_MD, check_cell(p),
-            RUNTIME_MD, RUNTIME, TOKEN_MD, token_cell(p), INSTALL_MD,
+            RUNTIME_MD, runtime_cell(p), TOKEN_MD, token_cell(p), INSTALL_MD,
             install_cell(p), MODELS_MD, models_cell(p), VERIFY_MD,
             verify_cell(p), SERVER_MD, server_cell(p), LOG_MD, LOG,
             STAGES_MD, STAGES, USE_MD, tunnel_md(p), tunnel_cell(p),

@@ -59,6 +59,7 @@ __all__ = [
     "public_url",
     "repo_dir",
     "runtime_dirs",
+    "runtime_root",
     "server_log_path",
     "stale_modules",
     "start_server",
@@ -138,6 +139,18 @@ def is_notebook() -> bool:
     return shell is not None and shell.__class__.__name__ == "ZMQInteractiveShell"
 
 
+def runtime_root(platform: str | None = None) -> Path:
+    """
+    The runtime root a platform uses when nothing overrides it.
+
+    Kept separate from `default_runtime_root` so a notebook can name its own
+    platform instead of asking: a Colab VM has been seen to answer "kaggle",
+    which put the renders on a volume the session does not keep.
+    """
+    platform = platform or detect_platform()
+    return Path(_PLATFORM_ROOTS.get(platform, "/tmp/videotrans-runtime"))
+
+
 def default_runtime_root(platform: str | None = None) -> Path:
     """
     The directory the runtime tree should live under on this platform.
@@ -148,8 +161,7 @@ def default_runtime_root(platform: str | None = None) -> Path:
     override = os.environ.get("RUNTIME_DIR", "").strip()
     if override:
         return Path(override).expanduser()
-    platform = platform or detect_platform()
-    return Path(_PLATFORM_ROOTS.get(platform, "/tmp/videotrans-runtime"))
+    return runtime_root(platform)
 
 
 def repo_dir(platform: str | None = None) -> Path:

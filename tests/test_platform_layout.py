@@ -146,6 +146,28 @@ class RepoDirRuleTests(unittest.TestCase):
                     "/pinned")
 
 
+class RuntimeRootTests(unittest.TestCase):
+    """The runtime root must be named by the notebook, not detected.
+
+    A Colab VM that also carries a /kaggle directory answered "kaggle", so the
+    renders went to /kaggle/working/videotrans-runtime while the checkout was
+    under /content - two volumes in one session, and the runtime tree was gone
+    when the session ended. The runtime cell pins RUNTIME_DIR instead, and an
+    explicit RUNTIME_DIR still wins.
+    """
+
+    def test_a_pinned_runtime_dir_beats_a_wrong_platform_answer(self):
+        with mock.patch.dict(os.environ,
+                             {"RUNTIME_DIR": "/content/videotrans-runtime",
+                              "KAGGLE_KERNEL_RUN_TYPE": "Interactive"},
+                             clear=True), \
+                mock.patch("os.path.isdir",
+                           lambda p: p in {"/content", "/kaggle"}):
+            self.assertEqual(runtime.detect_platform(), "kaggle")
+            self.assertEqual(runtime.default_runtime_root().as_posix(),
+                             "/content/videotrans-runtime")
+
+
 class PlatformGuardTests(unittest.TestCase):
     """Each notebook refuses to run on the other platform, loudly."""
 
@@ -242,11 +264,25 @@ class GeneratedNotebookTests(unittest.TestCase):
 
     def test_neither_notebook_detects_a_platform(self):
         # The whole point of the split: a notebook that asks which platform it
-        # is on can get the answer wrong. These have nothing to ask.
+        # is on can get the answer wrong. A Colab VM that carries a /kaggle
+        # directory answered "kaggle" and put the renders on a volume the
+        # session does not keep, so nothing here may ask.
         for platform in NOTEBOOKS:
             with self.subTest(notebook=platform):
                 src = notebook_source(platform)
                 self.assertNotIn("notebook_public_url", src)
+                self.assertNotIn("detect_platform", src)
+
+    def test_each_notebook_pins_its_own_runtime_root(self):
+        # Named, not detected: the runtime cell states this platform's root as
+        # the default for RUNTIME_DIR, so a wrong platform answer cannot move
+        # the renders. An explicit RUNTIME_DIR still wins.
+        for platform in NOTEBOOKS:
+            with self.subTest(notebook=platform):
+                expected = runtime.runtime_root(platform).as_posix()
+                self.assertIn(
+                    f'os.environ.setdefault("RUNTIME_DIR", "{expected}")',
+                    notebook_source(platform))
 
     def test_the_colab_notebook_names_only_colab(self):
         src = notebook_source("colab")

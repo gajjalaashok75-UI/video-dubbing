@@ -20,8 +20,10 @@ import notebook_cells as nc
 
 COLAB = nc.Platform(
     name="Colab",
+    slug="colab",
     guard='# This notebook is the Colab one: every path below is Colab\'s. Running it\n# somewhere else would install into a directory that platform does not mount,\n# so refuse instead of guessing. Pin VIDEOTRANS_REPO_DIR to run it elsewhere.\nif not os.environ.get("VIDEOTRANS_REPO_DIR") and not (\n        os.environ.get("COLAB_GPU") or os.path.isdir("/content")):\n    raise RuntimeError(\n        "This is the Colab notebook. On Kaggle, open kaggle.ipynb instead.")',
     repo_dir="/content/video-dubbing",
+    runtime_dir="/content/videotrans-runtime",
     secret_snippet='        from google.colab import userdata\n'
                    '        os.environ["HF_TOKEN"] = userdata.get("HF_TOKEN")',
     gpu_line="In Colab: **Runtime -> Change runtime type -> T4 GPU**.",
