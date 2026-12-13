@@ -45,6 +45,7 @@ from pathlib import Path
 __all__ = [
     "ServerHandle",
     "cloudflared_public_url",
+    "colab_proxy_url",
     "configure_runtime",
     "constraints_path",
     "default_runtime_root",
@@ -155,10 +156,12 @@ def repo_dir(platform: str | None = None) -> Path:
     """
     The checkout directory a notebook should clone into on this platform.
 
-    `build_notebooks.py` inlines the same rule as a self-contained expression,
-    because the cells that clone and `chdir` run before the checkout is on
-    `sys.path` and so cannot import this module yet. `tests/test_platform_layout.py`
-    asserts that the two agree on every platform.
+    Each notebook inlines this path as a literal, because the cells that clone
+    and `chdir` run before the checkout is on `sys.path` and so cannot import
+    this module yet: `build_colab.py` writes `/content/video-dubbing` into
+    `colab.ipynb`, `build_kaggle.py` writes `/kaggle/working/video-dubbing`
+    into `kaggle.ipynb`. `tests/test_platform_layout.py` asserts that each
+    literal is this function's answer for that platform.
 
     The repo and the runtime tree always share a parent, so one session never
     spans two volumes.
@@ -469,7 +472,7 @@ def notebook_public_url(port: int, host: str = "0.0.0.0") -> str:
     Never raises: any failure falls back to `public_url`.
     """
     if detect_platform() == "colab":
-        proxy = _colab_proxy_url(port)
+        proxy = colab_proxy_url(port)
         if proxy is not None:
             return proxy
     return public_url(port, host)
@@ -566,10 +569,13 @@ def stop_tunnel() -> bool:
     return True
 
 
-def _colab_proxy_url(port: int, attempts: int = 3) -> str | None:
+def colab_proxy_url(port: int, attempts: int = 3) -> str | None:
     """
     Colab's proxy URL for `port`, or None if it could not be obtained.
 
+    Public because a notebook written for Colab asks for it directly: the
+    Colab notebook has no platform detection to do, so it calls this rather
+    than `notebook_public_url`, which would first ask what platform it is on.
     Kept apart from `notebook_public_url` so the retry and validation policy is
     one unit that can be tested without a Colab frontend. A reply is accepted
     only when it is an `https://` string that embeds the port; a `None`, a

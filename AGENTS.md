@@ -353,12 +353,21 @@
   once per process (`_install_log_tee`) — the engine's logging handler captures
   `sys.stderr` at creation, so re-teeing on every start would write each line
   twice. Do not move the tee into `stop()`.
-- `deploy/notebooks/build_notebooks.py` generates `colab.ipynb` and
-  `kaggle.ipynb` from one source. Edit the generator, not the notebooks, then
-  run it: `./venv/bin/python deploy/notebooks/build_notebooks.py`. It assigns
-  each cell a stable id (position + source hash), which nbformat 4.5 requires;
-  editing a notebook by hand instead leaves cells without ids and the
-  validator warns.
+- `deploy/notebooks/` holds one generator per notebook: `build_colab.py`
+  writes `colab.ipynb`, `build_kaggle.py` writes `kaggle.ipynb`. They share the
+  cell text in `notebook_cells.py`, which takes a `Platform` of values — the
+  checkout path, the secret SDK call, the public-URL route — and never asks
+  which platform it is on. Do not merge them back into one conditional
+  generator: a notebook that detects its platform is a notebook that can detect
+  it wrongly, and it once split one session across `/content` and
+  `/kaggle/working`. Edit the cells, then run both
+  `./venv/bin/python deploy/notebooks/build_colab.py` and
+  `./venv/bin/python deploy/notebooks/build_kaggle.py`. `write()` assigns each
+  cell a stable id (position + source hash), which nbformat 4.5 requires;
+  editing a notebook by hand leaves cells without ids and the validator warns.
+- Each notebook refuses to run on the other platform's machine, and says which
+  notebook to open instead. `VIDEOTRANS_REPO_DIR` skips that guard for a local
+  run.
 - The notebooks' first cell updates an existing checkout with `git fetch` +
   `git reset --hard FETCH_HEAD`, but only when the directory is a git checkout.
   A copy delivered as a zip has no `.git`, so the cell keys on `requirements.txt`
@@ -471,7 +480,7 @@
   preservation ready while `python -m demucs.separate` died on `import sphn` and
   the render silently dropped the soundtrack. Keep `REQUIRED_MODULES` in
   `engine/source_separation.py` and `DEMUCS_DEPS` in
-  `deploy/notebooks/build_notebooks.py` in sync.
+  `deploy/notebooks/notebook_cells.py` in sync.
 - Diarization must be given AUDIO, never the uploaded video. pyannote reads
   through libsndfile, which opens wav/flac/ogg but not an mp4/mkv container, so
   `diarize(input_path, ...)` on the raw upload raised "Format not recognised",
