@@ -335,7 +335,7 @@
 - `engine/deploy_helpers.py` is the shared runtime for Colab, Kaggle and Docker:
   `detect_platform`, `configure_runtime`, `hardware_report`, `start_server`,
   `notebook_public_url`. Keep the notebooks thin — the logic belongs here.
-- `notebook_public_url()` prefers Colab's port proxy (`_colab_proxy_url`, via
+- `notebook_public_url()` prefers Colab's port proxy (`colab_proxy_url`, via
   `google.colab.output.eval_js`), then `PUBLIC_HOST` (the Kaggle cloudflared
   tunnel), then loopback. The proxy call is retried and validated: `eval_js`
   returns `None` when the frontend is busy — which it is right after
@@ -640,10 +640,11 @@ later cell reads that (`repo_bind()`), so no cell recomputes a different path an
 
 ## The public URL cell
 
-Both notebooks share one "Open a public URL" cell (Colab no longer needs a
-Kaggle-only tunnel). It calls `runtime.notebook_public_url(PORT)` first - Colab's
-kernel proxy answers there - and only opens a Cloudflare quick tunnel
-(`runtime.cloudflared_public_url`) when that returned loopback. The tunnel
+Both notebooks have an "Open a public URL" cell, and each one knows its own
+route, so neither asks what platform it is on. The Colab cell calls
+`runtime.colab_proxy_url(PORT)` first - Colab's kernel proxy answers there - and
+the Kaggle cell goes straight to a Cloudflare quick tunnel
+(`runtime.cloudflared_public_url`), because Kaggle has no port proxy. The tunnel
 process is kept in `deploy_helpers._TUNNEL_PROC` so the Stop cell can end it with
 `runtime.stop_tunnel()`; the tunnel cell no longer carries its own global.
 
