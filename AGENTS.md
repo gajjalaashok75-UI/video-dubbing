@@ -638,6 +638,15 @@ later cell reads that (`repo_bind()`), so no cell recomputes a different path an
 `os.chdir`s into a directory that does not exist. A checkout is recognised by
 `requirements.txt`, not `.git`, so an unzipped copy is used as-is.
 
+The runtime root is NAMED by the runtime cell, not detected: it sets `RUNTIME_DIR`
+with `setdefault` to the notebook's own path (`/content/videotrans-runtime` or
+`/kaggle/working/videotrans-runtime`), then calls `configure_runtime()`. A Colab
+VM that also carried a `/kaggle` directory answered "kaggle", so the renders
+went to `/kaggle/working` while the checkout was under `/content` - two volumes
+again, and the runtime tree was gone with the session. An explicit `RUNTIME_DIR`
+still wins. The check cell prints the notebook's own platform for the same
+reason: it is not a question to ask the machine.
+
 ## The public URL cell
 
 Both notebooks have an "Open a public URL" cell, and each one knows its own
