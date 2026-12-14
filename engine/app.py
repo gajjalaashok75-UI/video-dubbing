@@ -1932,6 +1932,8 @@ async def get_job_status(job_id: str):
             "music": bool(job.get("music_path")),
             "music_gain": job.get("music_gain"),
             "background": bool(job.get("stems")),
+            "background_lufs": job.get("background_lufs"),
+            "background_duck": job.get("background_duck"),
             "trim": job.get("trim"),
         }
         if job.get("reference_path"):

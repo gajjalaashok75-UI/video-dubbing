@@ -3,8 +3,8 @@ The Fish Audio S2 Pro engine, as an optional second voice model.
 
 S2 Pro (extraplus/s2-pro) is a Fish Speech model that covers most of this
 project's targets — Indic and foreign alike — from one checkpoint. It is
-selected with VIDEOTRANS_TTS_ENGINE=s2pro, or the "Voice engine" setting in the
-studio. Two things must hold for it to be usable: the `fish_speech` package,
+selected with VIDEOTRANS_TTS_ENGINE=s2pro, or the "Voice cloning model" setting
+in the studio. Two things must hold for it to be usable: the `fish_speech` package,
 and its own ~11 GB of weights. Neither is in the default install, so the checks
 below are mostly about refusing S2 Pro cleanly rather than about synthesis.
 """
@@ -85,6 +85,15 @@ class RegistrationTests(_NoEnv):
 
     def test_the_voice_stage_reads_the_documented_variable(self):
         self.assertEqual(E.CATALOG["voice"]["env"], "VIDEOTRANS_TTS_ENGINE")
+
+    def test_the_step_stage_is_not_labelled_as_a_model_choice(self):
+        # The tts stage selects 8/16/32 synthesis steps, not a cloning model.
+        # Calling its heading "Voice cloning" made setup look like it offered
+        # two different model pickers under almost the same name.
+        tts = E.CATALOG["tts"]
+        self.assertNotIn("cloning", tts["label"].lower())
+        self.assertTrue(all(o["id"].isdigit() for o in tts["options"]))
+        self.assertIn("cloning", E.CATALOG["voice"]["label"].lower())
 
 
 class PreferenceTests(_NoEnv):

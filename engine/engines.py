@@ -89,8 +89,8 @@ CATALOG = {
         ],
     },
     "tts": {
-        "label": "Voice cloning",
-        "why": "Which engine speaks is chosen per language automatically: IndicF5 for the eleven Indian languages, XTTS elsewhere. What is adjustable is how much work it does per phrase.",
+        "label": "Voice synthesis quality",
+        "why": "How much work the voice engine does per phrase. This is a speed and quality tradeoff, not the choice of cloning model — that is set under Voice cloning model below. Which engine speaks is chosen per language automatically: IndicF5 for the eleven Indian languages, XTTS elsewhere.",
         "env": "INDICF5_NFE_STEP",
         "default": "16",
         "options": [
@@ -109,7 +109,7 @@ CATALOG = {
     # per-language house engine (IndicF5 for Indian languages, XTTS otherwise),
     # so a fresh clone that never downloaded the 11 GB keeps working.
     "voice": {
-        "label": "Voice engine",
+        "label": "Voice cloning model",
         "why": "Which cloning model speaks the dub. `auto` prefers Fish Audio S2 Pro wherever it is installed — it covers the eleven Indian languages and the foreign ones from one model — and falls back per language to IndicF5 or XTTS when it is not. Pin a specific engine to force it.",
         "env": "VIDEOTRANS_TTS_ENGINE",
         "default": "auto",
