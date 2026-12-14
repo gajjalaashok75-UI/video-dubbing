@@ -102,7 +102,9 @@ export default function Home() {
   function startProject() {
     const name = newName.trim();
     setNaming(false);
-    navigate(name ? `/studio?name=${encodeURIComponent(name)}` : "/studio");
+    // A blank name is still a deliberate new project, so mark it as one.
+    // Without the flag the studio would ask for a project it already has.
+    navigate(name ? `/studio?name=${encodeURIComponent(name)}` : "/studio?new=1");
   }
 
   async function destroy(r: VideoRecord) {

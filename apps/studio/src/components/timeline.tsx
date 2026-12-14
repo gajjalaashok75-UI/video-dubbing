@@ -224,7 +224,7 @@ export function Timeline({
   const refTo = duration > 0 && referenceSeconds ? Math.min(1, referenceSeconds / duration) : 0;
 
   return (
-    <div className="flex min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <Ruler duration={duration} onSeek={onSeek} />
 
       <div className="relative min-h-0 flex-1 overflow-y-auto">

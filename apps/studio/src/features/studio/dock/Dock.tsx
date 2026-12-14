@@ -37,7 +37,7 @@ export function Dock({
     <T.Root
       value={tab}
       onValueChange={(v) => onTab(v as DockTab)}
-      className="flex min-h-0 flex-1 flex-col bg-c-panel"
+      className="flex h-full min-h-0 flex-1 flex-col bg-c-panel"
     >
       <div className="raised flex h-[32px] shrink-0 items-stretch border-b border-c-edge">
         <T.List className="flex min-w-0 items-stretch overflow-x-auto" aria-label="Studio panels">

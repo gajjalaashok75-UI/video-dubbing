@@ -131,6 +131,10 @@ export interface RenderSettings {
   music_gain?: number | null;
   /** The original soundtrack was separated and kept under the dub. */
   background: boolean;
+  /** Level the preserved background was mixed at, when the run recorded it. */
+  background_lufs?: number | null;
+  /** Whether the preserved background ducked under speech. */
+  background_duck?: boolean | null;
   /** In and out points the clip was cut to, if it was. */
   trim?: [number | null, number | null] | null;
 }

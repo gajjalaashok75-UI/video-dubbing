@@ -16,7 +16,7 @@
    =========================================================================== */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FilePlus, DownloadSimple, MusicNotes, X, Info, FolderSimple, FilmStrip,
 } from "@phosphor-icons/react";
@@ -87,15 +87,26 @@ const OUTPUTS: { kind: JobKind; label: string; runs: string }[] = [
   { kind: "subtitled", label: "Subtitled video",
     runs: "Your video back with translated subtitles on it, timed to the "
           + "dialogue. No voice cloning" },
-  { kind: "subtitles_translated", label: "Translated subtitles",
-    runs: "The subtitle file on its own, to use elsewhere" },
-  { kind: "subtitles", label: "Subtitles, source language",
-    runs: "Transcribe only. The fastest thing here" },
   { kind: "voiceover", label: "Voice-over",
     runs: "Speak your own script in the cloned voice" },
 ];
 
-const labelOf = (kind: JobKind) => OUTPUTS.find((o) => o.kind === kind)?.label ?? kind;
+/**
+ * Labels for every kind the engine can report, including the two subtitle
+ * kinds that are no longer offered as standalone runs. A project made before
+ * they were folded into the dub still opens and still needs a name in the
+ * media pool.
+ */
+const OUTPUT_LABELS: Record<JobKind, string> = {
+  dub: "Dub video",
+  audio: "Dub audio only",
+  subtitled: "Subtitled video",
+  subtitles_translated: "Translated subtitles",
+  subtitles: "Subtitles, source language",
+  voiceover: "Voice-over",
+};
+
+const labelOf = (kind: JobKind) => OUTPUT_LABELS[kind] ?? kind;
 
 /**
  * The models a chosen output will actually run.
@@ -190,12 +201,18 @@ export default function Studio() {
   const [trimOut, setTrimOut] = useState<number | null>(null);
   const [music, setMusic] = useState<File | null>(null);
   const [musicGain, setMusicGain] = useState(-18);
-  const [preserveBackground, setPreserveBackground] = useState<boolean | null>(null);
   const [bgLevel, setBgLevel] = useState(-26);
   const [duck, setDuck] = useState(false);
+  const [bgTouched, setBgTouched] = useState(false);
+  const [duckTouched, setDuckTouched] = useState(false);
 
   const [opened, setOpened] = useState<{ name: string } | null>(null);
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  /** Direct /studio has no project yet. The gate below asks for one before
+      the workspace can be used, so a dub never starts without a home. */
+  const [projectReady, setProjectReady] = useState(false);
+  const creatingProject = useRef(false);
 
   const [tab, setTab] = useState<"source" | "dub">("source");
   const [current, setCurrent] = useState(0);
@@ -225,14 +242,18 @@ export default function Studio() {
     getHealth().then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  // The background toggle must show what the engine will actually do.
+  // The background controls start from the engine's own defaults. The
+  // soundtrack itself is preserved automatically; these only tune its level.
   useEffect(() => {
+    const truthy = (v: unknown) => v === true || v === "true" || v === 1 || v === "1";
     getAdvanced()
       .then((a) => {
-        const t = a.tunables?.PRESERVE_BACKGROUND;
-        if (t) setPreserveBackground(Boolean(t.value));
+        const level = a.tunables?.BACKGROUND_LUFS;
+        if (level && level.value !== undefined) setBgLevel(Number(level.value));
+        const ducking = a.tunables?.BACKGROUND_DUCK;
+        if (ducking) setDuck(truthy(ducking.value));
       })
-      .catch(() => { /* engine not up yet; leave the toggle as-is */ });
+      .catch(() => { /* engine not up yet; the defaults above are fine */ });
   }, []);
 
   // Reopen a saved project. Its audio, phrase cache and rendered video are
@@ -254,6 +275,7 @@ export default function Studio() {
             ? s.subtitle_language : "");
         setOpened({ name: s.job_id });
         setStale(Boolean(s.video_stale));
+        setBgTouched(false); setDuckTouched(false);
         void loadFiles(id);
         const running = s.status === "processing" || s.status === "queued";
         if (s.status === "failed") {
@@ -380,8 +402,10 @@ export default function Studio() {
     setCanUndo(0); setFiles(null); setFilesError("");
     setOpened(null);
     setTrimIn(null); setTrimOut(null); setMusic(null); setPhraseNote("");
+    setBgTouched(false); setDuckTouched(false);
     setPage("media"); setInspTab("source"); setDock("timeline");
     setName("");
+    setScript(""); setSubtitleLang(""); setOutputName(""); setOutputDir("");
     setProjectId(null); setOutputs([]); setNaming(null);
     setPreview((old) => { if (old) URL.revokeObjectURL(old); return ""; });
   }
@@ -473,18 +497,37 @@ export default function Studio() {
       const s = await getJob(o.job_id);
       jobId.current = o.job_id;
       setJob(s);
-      setView("done");
+      setMode(s.kind ?? "dub");
+      if (s.target_language) setTarget(s.target_language);
+      setSubtitleLang(
+        s.subtitle_language && s.subtitle_language !== s.target_language
+          ? s.subtitle_language : "");
+      setError(s.status === "failed" ? (s.error ?? "The run failed without reporting a reason.") : "");
+      setView(s.status === "failed" ? "failed" : "done");
       setStale(Boolean(s.video_stale));
       setTab(s.url || s.dub_audio ? "dub" : "source");
       setSelected(null);
+      setPhraseNote("");
+      setOutputName(s.name ?? "");
+      setBgTouched(false); setDuckTouched(false);
+      setPhrases(null); setCanUndo(0); setWindows(null); setSpeakers(null);
+      setPage("deliver"); setInspTab("output"); setDock("report");
       void loadFiles(o.job_id);
       if (s.editable) {
         getPhrases(o.job_id)
           .then((t) => { setPhrases(t.segments); setCanUndo(t.can_undo ?? 0); })
           .catch(() => setPhrases(null));
+        getReferenceWindows(o.job_id)
+          .then((r) => setWindows(r.candidates))
+          .catch(() => setWindows(null));
+        getSpeakers(o.job_id)
+          .then((r) => setSpeakers(r.speakers))
+          .catch(() => setSpeakers(null));
       } else {
         setPhrases(null);
         setCanUndo(0);
+        setWindows(null);
+        setSpeakers(null);
       }
     } catch (err) {
       setError((err as Error).message);
@@ -631,6 +674,7 @@ export default function Studio() {
         list?.map((ph) => (ph.index === r.index ? { ...ph, text: r.text } : ph)) ?? null
       );
       setStale(true);
+      await refreshPhrases();
       setPhraseNote(
         `${r.was_seconds?.toFixed(2)}s to ${r.spoken_seconds.toFixed(2)}s in a ` +
         `${r.slot_seconds.toFixed(2)}s slot, over ${r.attempts.length - 1} rewrite` +
@@ -701,9 +745,10 @@ export default function Studio() {
             trimEnd: trimOut,
             music,
             musicGain,
-            preserveBackground,
-            backgroundLevel: preserveBackground === true ? bgLevel : undefined,
-            duckBackground: preserveBackground === true ? duck : undefined,
+            // The engine preserves a soundtrack by default. These only tune
+            // that preserved bed; they are not an on/off switch.
+            backgroundLevel: mode === "dub" || mode === "audio" ? bgLevel : undefined,
+            duckBackground: mode === "dub" || mode === "audio" ? duck : undefined,
             kind: mode,
             name: name || undefined,
             subtitleLanguage: mode === "subtitled" && subtitleLang
@@ -744,9 +789,16 @@ export default function Studio() {
     (!!music && !job.render.music)
     || (music != null && job.render.music_gain != null
         && Math.abs(musicGain - job.render.music_gain) > 0.5)
-    || (preserveBackground != null && preserveBackground !== job.render.background)
+    || (bgTouched && job.render.background_lufs != null
+        && Math.abs(bgLevel - job.render.background_lufs) > 0.5)
+    || (duckTouched && job.render.background_duck != null
+        && duck !== job.render.background_duck)
   ));
   const fromProject = !file && !!projectId && !!job?.has_input && mode !== "voiceover";
+  const hasProjectContext = Boolean(
+    params.get("job") || params.get("name") || params.get("new")
+    || projectId || projectReady
+  );
   const outputLabel = labelOf(mode).toLowerCase();
   const action: Action =
     !rendered ? "render"
@@ -789,17 +841,26 @@ export default function Studio() {
 
   const openImport = () => document.getElementById("clip")?.click();
 
+  /** The studio works inside a project. A direct visit names one before the
+      workspace can render anything; Projects → New project already did. */
+  function startProject() {
+    creatingProject.current = true;
+    setProjectReady(true);
+    setName(name.trim());
+  }
+
   /* --- inspector ---------------------------------------------------------- */
 
   const inspector = (
     <Tabs
       value={inspTab}
       onValueChange={(v) => setInspTab(v as InspTab)}
-      className="flex min-h-0 flex-1 flex-col"
+      orientation="vertical"
+      className="flex min-h-0 flex-1"
     >
       <TabsList
         label="Inspector sections"
-        className="raised grid w-full shrink-0 grid-cols-4 border-b border-c-edge"
+        className="raised flex w-[68px] shrink-0 flex-col border-r border-c-edge"
       >
         {([
           ["source", "Source"],
@@ -811,7 +872,7 @@ export default function Studio() {
             key={key}
             value={key}
             className={cx(
-              "h-[32px] min-w-0 truncate px-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-c-mute transition-colors",
+              "h-[34px] w-full min-w-0 truncate px-2 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-c-mute transition-colors",
               "hover:bg-c-hover hover:text-c-text",
               "data-[state=active]:bg-c-accent-dim data-[state=active]:text-c-accent-ink"
             )}
@@ -821,6 +882,7 @@ export default function Studio() {
         ))}
       </TabsList>
 
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* ---- Source ---- */}
       <TabPanel value="source" className="min-h-0 flex-1 overflow-y-auto pb-2">
         <Sub>Input</Sub>
@@ -976,55 +1038,38 @@ export default function Studio() {
       {/* ---- Soundtrack ---- */}
       <TabPanel value="soundtrack" className="min-h-0 flex-1 overflow-y-auto pb-2">
         <Sub>Original soundtrack</Sub>
-        <Row label="Keep original">
+        <p className="px-2.5 py-1.5 text-[11px] leading-relaxed text-c-mute">
+          The clip&rsquo;s own music and sound effects are kept under the new
+          dialogue automatically. If it has none, there is nothing to keep — no
+          switch is needed.
+        </p>
+        <Row label="Background">
+          <input
+            type="range" min={-40} max={-12} step={1}
+            value={bgLevel}
+            onChange={(e) => { setBgLevel(Number(e.target.value)); setBgTouched(true); }}
+            className="w-full accent-[var(--color-c-accent)]"
+            aria-label="Preserved background level in LUFS"
+          />
+        </Row>
+        <Stat k="" v={`${bgLevel} LUFS`} />
+        <Row label="Duck">
           <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-c-dim">
             <input
               type="checkbox"
-              checked={preserveBackground === true}
-              onChange={(e) => setPreserveBackground(e.target.checked)}
-              aria-label="Preserve the original soundtrack"
+              checked={duck}
+              onChange={(e) => { setDuck(e.target.checked); setDuckTouched(true); }}
+              aria-label="Duck the background while someone is talking"
               className="accent-[var(--color-c-accent)]"
             />
-            {preserveBackground === true ? "On" : "Off"}
+            {duck ? "On" : "Off"}
           </label>
         </Row>
         <p className="px-2.5 pb-1.5 text-[11px] leading-relaxed text-c-mute">
-          {preserveBackground === true
-            ? "The film's own music and sound effects are kept under the new dialogue. Needs the demucs package; slow on CPU."
-            : "Off. The dub replaces the original soundtrack."}
+          {duck
+            ? "The music steps back only while someone is speaking. Off by default: ducking hard makes a score sound switched on and off."
+            : "The music plays at a steady level throughout."}
         </p>
-
-        {preserveBackground === true && (
-          <>
-            <Row label="Background">
-              <input
-                type="range" min={-40} max={-12} step={1}
-                value={bgLevel}
-                onChange={(e) => setBgLevel(Number(e.target.value))}
-                className="w-full accent-[var(--color-c-accent)]"
-                aria-label="Preserved background level in LUFS"
-              />
-            </Row>
-            <Stat k="" v={`${bgLevel} LUFS under the dialogue`} />
-            <Row label="Duck">
-              <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-c-dim">
-                <input
-                  type="checkbox"
-                  checked={duck}
-                  onChange={(e) => setDuck(e.target.checked)}
-                  aria-label="Duck the background while someone is talking"
-                  className="accent-[var(--color-c-accent)]"
-                />
-                {duck ? "On" : "Off"}
-              </label>
-            </Row>
-            <p className="px-2.5 pb-1.5 text-[11px] leading-relaxed text-c-mute">
-              {duck
-                ? "The music steps back only while someone is speaking. Off by default: ducking hard makes a score sound switched on and off."
-                : "The music plays at a steady level throughout."}
-            </p>
-          </>
-        )}
 
         <Sub>Music bed</Sub>
         <div className="px-2.5 py-1.5">
@@ -1086,6 +1131,11 @@ export default function Studio() {
             </button>
           ))}
         </div>
+        <p className="px-2.5 pb-1 pt-1.5 text-[11px] leading-relaxed text-c-mute">
+          Source-language and translated subtitle files are written with every
+          dub, so they are not separate choices here. Download them under
+          Export once a run finishes.
+        </p>
 
         {view === "done" && job && (
           <>
@@ -1199,6 +1249,7 @@ export default function Studio() {
           </>
         )}
       </TabPanel>
+      </div>
     </Tabs>
   );
 
@@ -1520,6 +1571,40 @@ export default function Studio() {
       </div>
 
       {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+
+      {/* Direct /studio has no project yet. Ask for one before the workspace
+          can be used, so a render never starts without a project to belong to. */}
+      <Dialog
+        open={!hasProjectContext}
+        onOpenChange={(open) => {
+          if (!open && !creatingProject.current) navigate("/");
+        }}
+        title="Start a project"
+        description="The studio edits one project at a time. Name this one, or open an existing project from Projects."
+        footer={
+          <>
+            <Button variant="primary" size="sm" onClick={startProject} data-testid="create-studio-project">
+              Create and open
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
+              Go to projects
+            </Button>
+            <span className="ml-auto text-[11px] text-c-mute">Blank uses the clip&rsquo;s name</span>
+          </>
+        }
+      >
+        <label htmlFor="studio-project-name" className="sr-only">Project name</label>
+        <input
+          id="studio-project-name"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") startProject(); }}
+          placeholder="Republic Day address"
+          maxLength={120}
+          className="h-9 w-full rounded-[3px] border border-c-rule bg-c-input px-2.5 text-[13px] text-c-text outline-none focus:border-c-accent"
+        />
+      </Dialog>
 
       {/* Name what just finished, and say where it should live. */}
       <Dialog

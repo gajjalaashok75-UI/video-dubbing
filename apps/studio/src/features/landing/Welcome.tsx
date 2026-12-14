@@ -12,9 +12,9 @@
 
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRight, Check, Sun, Moon, FilmStrip, Waveform, Subtitles, Translate,
+  ArrowRight, Check, Sun, Moon, FilmStrip, Waveform, Subtitles,
   MicrophoneStage, ShieldCheck, Terminal, Cloud, Cube, Sparkle, Scissors,
-  Users, Gauge, PlayCircle, ClockCounterClockwise, Laptop, Globe,
+  Users, Gauge, ClockCounterClockwise, Laptop, Globe,
   CaretDown,
 } from "@phosphor-icons/react";
 import { Button } from "@/ui/Button";
@@ -35,14 +35,6 @@ const OUTPUTS = [
   {
     icon: Subtitles, title: "Subtitled video",
     line: "Your video back with translated subtitles drawn on, timed to the dialogue. No voice cloning.",
-  },
-  {
-    icon: Translate, title: "Translated subtitles",
-    line: "An .srt or .vtt on its own, to use in another editor.",
-  },
-  {
-    icon: PlayCircle, title: "Subtitles, source language",
-    line: "Transcribe only. The fastest thing the pipeline does.",
   },
   {
     icon: MicrophoneStage, title: "Voice-over",
@@ -233,8 +225,8 @@ export default function Welcome() {
       <Section
         id="outputs"
         eyebrow="What it produces"
-        title="One pipeline, six ways to finish"
-        lead="Every output below is the same four models stopped at a different stage, so a subtitle pass costs seconds rather than minutes."
+        title="One pipeline, four ways to finish"
+        lead="Every output below is the same four models stopped at a different stage. Source-language and translated subtitle files come with every dub, ready to download under Export."
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {OUTPUTS.map((o) => (
