@@ -13,7 +13,7 @@ test.describe("first run", () => {
   test("the page covers the product, not just the feature list", async ({ page }) => {
     await page.goto("welcome");
     for (const heading of [
-      /One pipeline, six ways to finish/i,
+      /One pipeline, four ways to finish/i,
       /Four models/i,
       /Twelve Indian languages/i,
       /A studio, not a progress bar/i,

@@ -8,7 +8,13 @@ test("the models page lists what can be chosen, and what is missing", async ({ p
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   await expect(page.getByText("This machine can render a dub.")).toBeVisible();
 
-  for (const stage of ["Speech recognition", "Translation", "Voice", "Lip sync"]) {
+  for (const stage of [
+    "Speech recognition",
+    "Translation",
+    "Voice synthesis quality",
+    "Voice cloning model",
+    "Lip sync",
+  ]) {
     await expect(page.getByRole("heading", { name: stage })).toBeVisible();
   }
 

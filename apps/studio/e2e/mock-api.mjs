@@ -175,7 +175,10 @@ function jobStatus(job) {
       : null,
     subtitle_mode: job.done ? "muxed" : null,
     render: job.done
-      ? { music: false, music_gain: -18, background: true, trim: null }
+      ? {
+          music: false, music_gain: -18, background: true,
+          background_lufs: -26, background_duck: false, trim: null,
+        }
       : undefined,
     dialogue_coverage: job.done
       ? {
@@ -349,9 +352,20 @@ const server = createServer(async (req, res) => {
           ],
         },
         tts: {
-          label: "Voice", why: "The voice that speaks the translation.",
-          default: "indicf5", current: "indicf5", pinned: false,
+          label: "Voice synthesis quality",
+          why: "How much work the voice engine does per phrase.",
+          default: "16", current: "16", pinned: false,
           options: [
+            { id: "8", label: "8 steps - fastest", size: "-", ready: true, source: "download", note: "About half the synthesis time." },
+            { id: "16", label: "16 steps - balanced", size: "-", ready: true, source: "download", note: "The default." },
+            { id: "32", label: "32 steps - highest quality", size: "-", ready: true, source: "download", note: "Roughly double the synthesis time." },
+          ],
+        },
+        voice: {
+          label: "Voice cloning model", why: "Which cloning model speaks the dub.",
+          default: "auto", current: "auto", pinned: false,
+          options: [
+            { id: "auto", label: "Automatic", size: "-", ready: true, source: "download", note: "Uses the house engine for the chosen language." },
             { id: "indicf5", label: "IndicF5", size: "1.8 GB", ready: true, source: "download", note: "Gated: accept its licence on Hugging Face." },
             { id: "xtts", label: "XTTS v2", size: "1.9 GB", ready: false, source: "download", note: "Adds sixteen non-Indian languages. Non-commercial licence." },
           ],
@@ -371,6 +385,14 @@ const server = createServer(async (req, res) => {
       tunables: {
         PRESERVE_BACKGROUND: {
           value: true, default: false, kind: "int", label: "Preserve background",
+          why: "", applies: true, pinned: false,
+        },
+        BACKGROUND_LUFS: {
+          value: -26, default: -26, kind: "float", label: "Background level",
+          why: "", applies: true, pinned: false,
+        },
+        BACKGROUND_DUCK: {
+          value: false, default: false, kind: "bool", label: "Duck background",
           why: "", applies: true, pinned: false,
         },
       },

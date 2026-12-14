@@ -52,8 +52,17 @@ test("deleting asks first, and names what it removes", async ({ page }) => {
 test("the rail reaches every screen", async ({ page }) => {
   await page.getByTestId("rail-models").click();
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
+
+  // Studio is not a project-free destination: a direct visit asks for a
+  // project before it will open the workspace.
   await page.getByTestId("rail-studio").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Start a project" })).toBeVisible();
+  await dialog.getByLabel("Project name").fill("Rail check");
+  await dialog.getByTestId("create-studio-project").click();
   await expect(page.getByTestId("studio")).toBeVisible();
+
   // About is the welcome page, which has no rail of its own.
   await page.getByTestId("rail-about").click();
   await expect(page).toHaveURL(/\/welcome$/);

@@ -2,9 +2,21 @@ import { expect, test } from "./fixtures";
 import { clipFixture, dismissNaming, gotoStudio, seenWelcome } from "./helpers";
 
 test.describe("the studio", () => {
-  test("an empty studio points at the one useful action", async ({ page }) => {
+  test("a direct studio visit asks for a project first", async ({ page }) => {
     await gotoStudio(page);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Start a project" })).toBeVisible();
+    await dialog.getByLabel("Project name").fill("Direct visit");
+    await dialog.getByTestId("create-studio-project").click();
     await expect(page.getByTestId("studio")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("a project created from Projects opens without asking again", async ({ page }) => {
+    await gotoStudio(page, "?new=1");
+    await expect(page.getByTestId("studio")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("No clip in the viewer")).toBeVisible();
     // Not a disabled Render button: the action is to get a clip in.
     await expect(page.getByTestId("render")).toHaveText(/Import a clip/);
@@ -12,7 +24,7 @@ test.describe("the studio", () => {
   });
 
   test("import, configure and render, then the phrase list appears", async ({ page }) => {
-    await gotoStudio(page);
+    await gotoStudio(page, "?new=1");
     await page.setInputFiles('[data-testid="clip-input"]', clipFixture());
     await expect(page.getByText("videotrans-fixture.wav").first()).toBeVisible();
     await expect(page.getByTestId("render")).toHaveText(/Render dub video/);
@@ -109,6 +121,32 @@ test.describe("the studio", () => {
     await expect(files.locator("audio")).toBeVisible();
   });
 
+  test("a dock panel scrolls to its last row instead of clipping it", async ({ page }) => {
+    await gotoStudio(page, "?job=demo-hindi-dub");
+    await page.getByTestId("dock-report").click();
+
+    const panelId = await page.getByTestId("dock-report").getAttribute("aria-controls");
+    const panel = page.locator(`[id="${panelId}"]`);
+    await expect(panel.getByText("Stages")).toBeVisible();
+
+    // The dock is deliberately short; its body must be the scroller, not a
+    // box that hides everything below the first screenful.
+    const scrolled = await panel.evaluate((el) => {
+      const scroller = [...el.querySelectorAll("*")].find((n) => {
+        const style = getComputedStyle(n);
+        return ["auto", "scroll"].includes(style.overflowY)
+          && n.scrollHeight > n.clientHeight + 1;
+      });
+      if (!scroller) return null;
+      scroller.scrollTop = scroller.scrollHeight;
+      return { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight };
+    });
+
+    expect(scrolled).not.toBeNull();
+    expect(scrolled?.max ?? 0).toBeGreaterThan(0);
+    expect(scrolled?.top ?? 0).toBeGreaterThan(0);
+  });
+
   test("undo says how many edits are left, and counts down", async ({ page }) => {
     await gotoStudio(page, "?job=demo-hindi-dub");
     await page.getByTestId("dock-dialogue").click();
@@ -150,11 +188,11 @@ test.describe("the studio", () => {
 
     const inspector = page.getByRole("region", { name: "Inspector" });
     await inspector.getByRole("tab", { name: "Sound" }).click();
-    // Wait for the engine's default to land, then move it away from the value
-    // the render was made with.
-    const keep = page.getByLabel("Preserve the original soundtrack");
-    await expect(keep).toBeChecked();
-    await keep.click();
+    // The soundtrack is preserved automatically; ducking is the setting that
+    // can move away from what the render was made with.
+    const duck = page.getByLabel("Duck the background while someone is talking");
+    await expect(duck).not.toBeChecked();
+    await duck.click();
 
     // The render on disk no longer matches, so the bar says why and offers
     // the run that would settle it, rather than calling the picture current.
@@ -166,9 +204,8 @@ test.describe("the studio", () => {
     await gotoStudio(page, "?job=demo-subtitles");
     const inspector = page.getByRole("region", { name: "Inspector" });
     await inspector.getByRole("tab", { name: "Sound" }).click();
-    const keep = page.getByLabel("Preserve the original soundtrack");
-    await expect(keep).toBeChecked();
-    await keep.click();
+    const duck = page.getByLabel("Duck the background while someone is talking");
+    await duck.click();
     await expect(page.getByText(/Settings changed since this render/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Up to date" })).toBeDisabled();
   });
@@ -184,6 +221,12 @@ test.describe("the studio", () => {
     await inspector.getByRole("tab", { name: "Output" }).click();
     await expect(inspector.getByText("Dub video").first()).toBeVisible();
     await expect(inspector.getByText("Voice-over")).toBeVisible();
+    await expect(inspector.getByRole("button", { name: /Translated subtitles/ })).toHaveCount(0);
+    await expect(inspector.getByRole("button", { name: /Subtitles, source language/ })).toHaveCount(0);
+
+    // The four sections are a column, not a horizontal strip.
+    await expect(page.getByRole("tablist", { name: "Inspector sections" }))
+      .toHaveAttribute("aria-orientation", "vertical");
   });
 
   test("the pages preset what you are doing", async ({ page }) => {
@@ -198,7 +241,7 @@ test.describe("the studio", () => {
 test.describe("no clip to edit", () => {
   test("the dock explains what would create a phrase timeline", async ({ page }) => {
     await seenWelcome(page);
-    await page.goto("studio");
+    await page.goto("studio?new=1");
     await page.getByTestId("dock-dialogue").click();
     await expect(page.getByText("No phrase timeline yet")).toBeVisible();
   });
