@@ -237,9 +237,10 @@ choose a hosted script model.
 | **Dub video** | Transcribe, translate, clone the voice, re-sync the lips | yes |
 | **Dub audio only** | The same, without lip sync — for a speaker off camera | yes |
 | **Subtitled video** | Your video back with subtitles drawn on, timed to the dialogue | no |
-| **Translated subtitles** | The `.srt` / `.vtt` on its own | no |
-| **Subtitles, source language** | Transcribe only. The fastest thing here | no |
 | **Voice-over** | Speak your own script in the cloned voice | yes |
+
+Source-language and translated subtitle files are written with every dub, so
+they are not separate output choices. Download them under Export.
 
 The studio is a docked editor — media pool, viewer, inspector, timeline, status
 bar — with real decoded waveforms. Every project keeps all of its outputs
